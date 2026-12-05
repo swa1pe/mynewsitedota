@@ -978,7 +978,9 @@
     </div>
 
     <script>
-        const BASE_API = 'http://127.0.0.1:8000';
+        const PROD_API_URL = 'https://dota2news.onrender.com';
+        const IS_LOCAL = ['localhost', '127.0.0.1', ''].includes(location.hostname);
+        const BASE_API = IS_LOCAL ? 'http://127.0.0.1:8000' : PROD_API_URL;
         const API_URL = `${BASE_API}/api/news`;
         const LOGIN_URL = `${BASE_API}/api/admin/login`;
         const PROFILE_URL = `${BASE_API}/api/admin/profile`;
@@ -1357,7 +1359,7 @@
                     okEl.style.display = 'block';
                     if (getRole() === 'superadmin') await loadAdmins();
                 } catch (_) {
-                    errEl.textContent = 'Нет связи с FastAPI (127.0.0.1:8000)';
+                    errEl.textContent = 'Нет связи с сервером API (127.0.0.1:8000)';
                     errEl.style.display = 'block';
                 }
             });
