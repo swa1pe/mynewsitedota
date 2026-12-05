@@ -1,5 +1,5 @@
 // Адрес бэкенда: локально - FastAPI на 127.0.0.1:8000, на хостинге - публичный URL (вставьте свой после деплоя)
-const PROD_API_URL = 'https://YOUR-BACKEND.onrender.com';
+const PROD_API_URL = 'https://dota2news.onrender.com';
 const IS_LOCAL = ['localhost', '127.0.0.1', ''].includes(location.hostname);
 const BASE_API = IS_LOCAL ? 'http://127.0.0.1:8000' : PROD_API_URL;
 const API_URL = `${BASE_API}/api/news`;
@@ -60,7 +60,7 @@ function showToast(message, type = 'info', duration = 4500) {
 }
 
 /* ====== Запрос к API: таймаут + понятные ошибки ====== */
-async function apiRequest(url, options = {}, timeoutMs = 10000) {
+async function apiRequest(url, options = {}, timeoutMs = 30000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
