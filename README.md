@@ -8,10 +8,10 @@
 
 | | Адрес |
 |---|---|
-| Сайт (frontend) | **ВСТАВЬТЕ_ССЫЛКУ_НА_ДЕПЛОЙ_САЙТА** |
-| API (backend) | **ВСТАВЬТЕ_ССЫЛКУ_НА_ДЕПЛОЙ_API** |
-| Документация API (Swagger) | `<ссылка на API>/docs` |
-| Макет Figma | **ВСТАВЬТЕ_ССЫЛКУ_НА_FIGMA** |
+| Сайт (frontend) | https://swa1pe.github.io/mynewsitedota/ |
+| API (backend) | https://dota2news.onrender.com |
+| Документация API (Swagger) | https://dota2news.onrender.com/docs |
+| Макет Figma | https://www.figma.com/design/U7c2JkUnzUIslA3vcAqBbj/Untitled?node-id=0-1&p=f&t=usOHF0qwDJETUqzv-0 |
 
 ## Технологии
 
