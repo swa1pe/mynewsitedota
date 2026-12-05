@@ -1,0 +1,1609 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dota 2 News — Command Center</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #08090c;
+            --surface: rgba(17, 19, 25, 0.88);
+            --surface-2: rgba(23, 26, 35, 0.88);
+            --surface-3: #1f2430;
+            --border: rgba(255, 255, 255, 0.08);
+            --border-bright: rgba(255, 255, 255, 0.16);
+            --text: #f4f5f8;
+            --sub: #9ca3af;
+            --muted: #6b7280;
+            --red: #e63946;
+            --red-glow: rgba(230, 57, 70, 0.28);
+            --gold: #eab308;
+            --green: #22c55e;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+            position: relative;
+            overflow-x: hidden;
+        }
+
+        .bg-layer {
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            pointer-events: none;
+            background:
+                radial-gradient(ellipse 65% 45% at 15% 8%, rgba(230, 57, 70, 0.18), transparent 65%),
+                radial-gradient(ellipse 55% 40% at 88% 18%, rgba(234, 179, 8, 0.11), transparent 65%),
+                radial-gradient(ellipse 70% 55% at 50% 100%, rgba(230, 57, 70, 0.09), transparent 70%),
+                linear-gradient(180deg, #090b10 0%, #07080b 100%);
+        }
+
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 48px 48px;
+            mask-image: radial-gradient(circle at 50% 35%, black 25%, transparent 82%);
+            -webkit-mask-image: radial-gradient(circle at 50% 35%, black 25%, transparent 82%);
+        }
+
+        .dock-wrap {
+            position: sticky;
+            top: 14px;
+            z-index: 60;
+            max-width: 1240px;
+            margin: 14px auto 0;
+            padding: 0 20px;
+        }
+
+        .dock {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 10px 16px;
+            border-radius: 16px;
+            background: rgba(17, 19, 25, 0.84);
+            backdrop-filter: blur(18px);
+            border: 1px solid var(--border-bright);
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+        }
+
+        .dock-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-decoration: none;
+            color: var(--text);
+            font-weight: 800;
+            font-size: 14px;
+            letter-spacing: -0.01em;
+        }
+
+        .dock-brand img {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            object-fit: cover;
+        }
+
+        .dock-pills {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            background: var(--bg);
+            padding: 4px;
+            border-radius: 11px;
+            border: 1px solid var(--border);
+        }
+
+        .pill-btn {
+            border: none;
+            background: transparent;
+            color: var(--sub);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 7px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.18s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .pill-btn:hover { color: var(--text); }
+
+        .pill-btn.active {
+            background: var(--surface-3);
+            color: var(--text);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+        }
+
+        .pill-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 99px;
+            background: var(--red);
+            color: #fff;
+        }
+
+        .dock-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cabinet-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            padding: 7px 14px;
+            border-radius: 11px;
+            border: 1px solid rgba(230, 57, 70, 0.45);
+            background: linear-gradient(135deg, rgba(230, 57, 70, 0.18), rgba(23, 26, 35, 0.9));
+            color: var(--text);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.2s ease;
+        }
+
+        .cabinet-chip:hover {
+            border-color: var(--red);
+            box-shadow: 0 0 20px var(--red-glow);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--gold);
+        }
+
+        .dot.on {
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        .mini-btn {
+            text-decoration: none;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--sub);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            padding: 8px 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: 0.18s ease;
+        }
+
+        .mini-btn:hover {
+            color: var(--text);
+            border-color: var(--border-bright);
+        }
+
+        .shell {
+            max-width: 1240px;
+            margin: 26px auto 64px;
+            padding: 0 20px;
+        }
+
+        .welcome-bento {
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+            gap: 20px;
+            margin-top: 24px;
+        }
+
+        .hero-tile {
+            position: relative;
+            overflow: hidden;
+            border-radius: 22px;
+            padding: 40px;
+            background:
+                radial-gradient(circle at 90% 15%, rgba(230, 57, 70, 0.24), transparent 50%),
+                radial-gradient(circle at 10% 90%, rgba(234, 179, 8, 0.12), transparent 50%),
+                var(--surface);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--border-bright);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 360px;
+        }
+
+        .hero-tag {
+            display: inline-block;
+            width: fit-content;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--red);
+            background: rgba(230, 57, 70, 0.14);
+            border: 1px solid rgba(230, 57, 70, 0.3);
+            padding: 5px 11px;
+            border-radius: 99px;
+        }
+
+        .hero-tile h1 {
+            margin: 18px 0 10px;
+            font-size: clamp(28px, 3.6vw, 40px);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            line-height: 1.12;
+        }
+
+        .hero-tile p {
+            margin: 0;
+            color: var(--sub);
+            font-size: 15px;
+            max-width: 480px;
+            line-height: 1.6;
+        }
+
+        .login-tile {
+            border-radius: 22px;
+            padding: 34px;
+            background: var(--surface);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--border-bright);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .login-tile h2 {
+            margin: 0 0 6px;
+            font-size: 22px;
+            font-weight: 800;
+        }
+
+        .login-tile .sub {
+            margin: 0 0 22px;
+            font-size: 13px;
+            color: var(--sub);
+        }
+
+        .bento-studio {
+            display: grid;
+            grid-template-columns: 400px minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        .tile {
+            background: var(--surface);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 24px;
+        }
+
+        .tile-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .tile-head h2 {
+            margin: 0;
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+        }
+
+        .tag-pill {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--sub);
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            padding: 4px 10px;
+            border-radius: 99px;
+        }
+
+        .stack {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .inp-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .inp-group label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--sub);
+        }
+
+        .inp-group input,
+        .inp-group textarea {
+            width: 100%;
+            padding: 11px 14px;
+            border-radius: 11px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 14px;
+            transition: border-color 0.18s ease;
+        }
+
+        .inp-group input:focus,
+        .inp-group textarea:focus {
+            outline: none;
+            border-color: var(--red);
+        }
+
+        .upload-split {
+            display: flex;
+            gap: 8px;
+        }
+
+        .upload-split input { flex: 1; min-width: 0; }
+
+        .upload-btn {
+            flex: 0 0 140px;
+            border-radius: 11px;
+            border: 1px dashed rgba(234, 179, 8, 0.45);
+            background: rgba(234, 179, 8, 0.06);
+            color: var(--text);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 0 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .upload-btn:hover,
+        .upload-btn.drag-over {
+            border-color: var(--red);
+            background: rgba(230, 57, 70, 0.14);
+        }
+
+        .btn-red {
+            border: none;
+            border-radius: 11px;
+            padding: 12px 18px;
+            background: var(--red);
+            color: #fff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.18s ease;
+        }
+
+        .btn-red:hover {
+            filter: brightness(1.1);
+            box-shadow: 0 8px 24px var(--red-glow);
+        }
+
+        .btn-dark {
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 10px 14px;
+            background: var(--surface-2);
+            color: var(--sub);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .btn-dark:hover { color: var(--text); }
+
+        .news-feed {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .feed-card {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px;
+            border-radius: 14px;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            transition: border-color 0.18s ease;
+        }
+
+        .feed-card:hover {
+            border-color: var(--border-bright);
+        }
+
+        .feed-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        .feed-thumb {
+            width: 64px;
+            height: 48px;
+            border-radius: 9px;
+            object-fit: cover;
+            background: var(--bg);
+            flex-shrink: 0;
+        }
+
+        .feed-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 300px;
+        }
+
+        .feed-meta {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 3px;
+        }
+
+        .feed-btns {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .icon-act {
+            border: none;
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .icon-act.comm {
+            background: rgba(99, 102, 241, 0.16);
+            color: #a5b4fc;
+            border: 1px solid rgba(99, 102, 241, 0.32);
+        }
+
+        .icon-act.ok { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+        .icon-act.edit { background: rgba(234, 179, 8, 0.16); color: #facc15; }
+        .icon-act.del { background: rgba(230, 57, 70, 0.16); color: #fb7185; }
+
+        .cabinet-bento {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 20px;
+        }
+
+        .profile-hero {
+            grid-column: 1 / -1;
+            border-radius: 20px;
+            padding: 24px 28px;
+            background:
+                linear-gradient(125deg, rgba(230, 57, 70, 0.2), rgba(17, 19, 25, 0.94) 55%, rgba(234, 179, 8, 0.12));
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(230, 57, 70, 0.35);
+            display: grid;
+            grid-template-columns: auto 1fr;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .profile-id {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .avatar-wrap {
+            position: relative;
+            width: 68px;
+            height: 68px;
+            flex-shrink: 0;
+            cursor: pointer;
+            border-radius: 18px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.18);
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .avatar-wrap:hover {
+            transform: scale(1.03);
+            border-color: var(--gold);
+            box-shadow: 0 0 18px rgba(234, 179, 8, 0.28);
+        }
+
+        .avatar-circle {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, var(--red), var(--gold));
+            color: #08090c;
+            font-size: 25px;
+            font-weight: 800;
+            display: grid;
+            place-items: center;
+        }
+
+        .avatar-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        .avatar-hover-hint {
+            position: absolute;
+            inset: auto 0 0 0;
+            background: rgba(0, 0, 0, 0.72);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            text-align: center;
+            padding: 2px 0;
+            opacity: 0;
+            transition: opacity 0.18s ease;
+        }
+
+        .avatar-wrap:hover .avatar-hover-hint { opacity: 1; }
+
+        .avatar-actions-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+            flex-wrap: wrap;
+        }
+
+        .avatar-mini-link {
+            border: 1px solid var(--border-bright);
+            background: rgba(17, 19, 25, 0.75);
+            color: var(--sub);
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 7px;
+            cursor: pointer;
+        }
+
+        .news-stats-box {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(110px, 1fr));
+            gap: 12px;
+            justify-self: center;
+            width: 100%;
+            max-width: 460px;
+        }
+
+        .stat-card {
+            background: rgba(8, 9, 12, 0.62);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 11px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--sub);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .stat-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .stat-val {
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
+        }
+
+        .role-chip {
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--gold);
+            background: rgba(234, 179, 8, 0.14);
+            border: 1px solid rgba(234, 179, 8, 0.3);
+            padding: 3px 8px;
+            border-radius: 99px;
+        }
+
+        .msg-good {
+            padding: 10px 13px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #4ade80;
+            background: rgba(34, 197, 94, 0.12);
+            border: 1px solid rgba(34, 197, 94, 0.28);
+        }
+
+        .msg-bad {
+            padding: 10px 13px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #fb7185;
+            background: rgba(230, 57, 70, 0.12);
+            border: 1px solid rgba(230, 57, 70, 0.28);
+        }
+
+        .modal-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: none;
+            place-items: center;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(8px);
+        }
+
+        .modal-bg.open { display: grid; }
+
+        .modal-card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--surface);
+            border: 1px solid var(--border-bright);
+            border-radius: 20px;
+            padding: 26px;
+            position: relative;
+            box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+        }
+
+        @media (max-width: 1020px) {
+            .profile-hero { grid-template-columns: 1fr; }
+            .news-stats-box { justify-self: stretch; max-width: none; }
+        }
+
+        @media (max-width: 960px) {
+            .welcome-bento, .bento-studio, .cabinet-bento { grid-template-columns: 1fr; }
+            .feed-title { max-width: 210px; }
+        }
+
+        @media (max-width: 640px) {
+            .dock { flex-wrap: wrap; }
+            .dock-pills { order: 3; width: 100%; justify-content: center; }
+            .news-stats-box { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-layer"></div>
+    <div class="bg-grid"></div>
+
+    <div class="dock-wrap">
+        <header class="dock">
+            <a href="index.html" class="dock-brand">
+                <img src="images/logo.png" alt="Logo">
+                <span>DOTA 2 STUDIO</span>
+            </a>
+
+            <nav class="dock-pills" id="dockPills" style="display: none;">
+                <button type="button" class="pill-btn active" data-view="viewStudio">Публикации</button>
+                <button type="button" class="pill-btn" data-view="viewPending">
+                    <span>Заявки</span>
+                    <span class="pill-badge" id="pendingBadge" style="display: none;">0</span>
+                </button>
+                <button type="button" class="pill-btn" data-view="viewCabinet">Личный кабинет</button>
+            </nav>
+
+            <div class="dock-actions">
+                <button type="button" id="cabinetCornerBtn" class="cabinet-chip">
+                    <span class="dot" id="cabinetDot"></span>
+                    <span id="cabinetCornerLabel">Личный кабинет</span>
+                </button>
+                <button type="button" id="logoutCornerBtn" class="mini-btn" style="display: none;">Выйти</button>
+                <a href="index.html" class="mini-btn">На сайт</a>
+            </div>
+        </header>
+    </div>
+
+    <main class="shell">
+        <section id="guestScreen" class="welcome-bento">
+            <div class="hero-tile">
+                <div>
+                    <span class="hero-tag">Command Center · v2</span>
+                    <h1>Управление новостями и модерация портала</h1>
+                    <p>Единое рабочее пространство редакции Dota 2 News: публикация статей, проверка заявок читателей и настройка прав доступа администраторов.</p>
+                </div>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px;">
+                    <span class="tag-pill">FastAPI + SQLite</span>
+                    <span class="tag-pill">Роли: Superadmin / Admin</span>
+                </div>
+            </div>
+
+            <div class="login-tile">
+                <h2>Вход в систему</h2>
+                <p class="sub">Авторизуйтесь для доступа к панели и личному кабинету.</p>
+                <form id="mainLoginForm" class="stack" novalidate>
+                    <div class="inp-group">
+                        <label for="mainUserInp">Логин</label>
+                        <input type="text" id="mainUserInp" placeholder="Введите логин" required>
+                    </div>
+                    <div class="inp-group">
+                        <label for="mainPassInp">Пароль</label>
+                        <input type="password" id="mainPassInp" placeholder="Введите пароль" required>
+                    </div>
+                    <button type="submit" class="btn-red" style="width: 100%; margin-top: 4px;">Войти в кабинет</button>
+                    <div id="mainLoginErr" class="msg-bad" style="display: none;"></div>
+                </form>
+            </div>
+        </section>
+
+        <div id="workspaceScreen" style="display: none;">
+            <section id="viewStudio" class="view-section bento-studio">
+                <div class="tile">
+                    <div class="tile-head">
+                        <h2 id="formHeading">Новая публикация</h2>
+                        <span class="tag-pill">/api/news</span>
+                    </div>
+
+                    <form id="newsEditorForm" class="stack" novalidate>
+                        <input type="hidden" id="newsEditId" value="">
+
+                        <div class="inp-group">
+                            <label for="newsTitleInp">Заголовок</label>
+                            <input type="text" id="newsTitleInp" placeholder="Например: Вышел патч 7.38..." required>
+                        </div>
+
+                        <div class="inp-group">
+                            <label for="newsBodyInp">Текст статьи</label>
+                            <textarea id="newsBodyInp" rows="5" placeholder="Подробное описание новости..." required></textarea>
+                        </div>
+
+                        <div class="inp-group">
+                            <label for="newsImgInp">Обложка (файл из images или фото)</label>
+                            <div class="upload-split">
+                                <input type="text" id="newsImgInp" placeholder="news1.jpg или https://...">
+                                <input type="file" id="newsFileInp" accept="image/*" hidden>
+                                <button type="button" id="newsUploadBtn" class="upload-btn">+ Фото</button>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; gap: 8px;">
+                            <button type="submit" id="newsSaveBtn" class="btn-red" style="flex: 1;">Опубликовать</button>
+                            <button type="button" id="newsCancelBtn" class="btn-dark" style="display: none;">Отмена</button>
+                        </div>
+
+                        <div id="newsSavedMsg" class="msg-good" style="display: none;">Сохранено в базу данных!</div>
+                    </form>
+                </div>
+
+                <div class="tile">
+                    <div class="tile-head">
+                        <h2>Опубликованные новости</h2>
+                        <button type="button" id="reloadAllBtn" class="mini-btn">Обновить</button>
+                    </div>
+                    <div id="approvedFeed" class="news-feed">
+                        <p style="color: var(--muted); font-size: 13px;">Загрузка...</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="viewPending" class="view-section" style="display: none;">
+                <div class="tile">
+                    <div class="tile-head">
+                        <h2>Заявки на публикацию</h2>
+                        <span class="tag-pill">status = pending</span>
+                    </div>
+                    <div id="pendingFeed" class="news-feed">
+                        <p style="color: var(--muted); font-size: 13px;">Загрузка заявок...</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="viewCabinet" class="view-section cabinet-bento" style="display: none;">
+                <div class="profile-hero">
+                    <div class="profile-id">
+                        <input type="file" id="avatarFileInp" accept="image/*" hidden>
+                        <div class="avatar-wrap" id="avatarWrapBtn" title="Нажмите, чтобы сменить фото профиля">
+                            <div class="avatar-circle" id="cabAvatar">A</div>
+                            <img class="avatar-img" id="cabAvatarImg" alt="Аватар профиля">
+                            <span class="avatar-hover-hint">Сменить</span>
+                        </div>
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <h2 id="cabUsername" style="margin: 0; font-size: 22px; font-weight: 800;">admin</h2>
+                                <span class="role-chip" id="cabRoleChip">superadmin</span>
+                            </div>
+                            <p id="cabRoleText" style="margin: 6px 0 0; font-size: 13px; color: var(--sub);">
+                                Полные права суперадминистратора: модерация новостей и управление составом админов.
+                            </p>
+                            <div class="avatar-actions-row">
+                                <button type="button" id="resetAvatarBtn" class="avatar-mini-link" style="display: none;">Убрать фото</button>
+                                <span id="avatarStatusMsg" style="font-size: 11px; color: #4ade80; display: none;"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="news-stats-box">
+                        <div class="stat-card">
+                            <span class="stat-label"><span class="stat-dot" style="background: var(--green);"></span>Добавлено</span>
+                            <span class="stat-val" id="statAddedCount" style="color: #4ade80;">0</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label"><span class="stat-dot" style="background: var(--gold);"></span>Изменено</span>
+                            <span class="stat-val" id="statEditedCount" style="color: #facc15;">0</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label"><span class="stat-dot" style="background: var(--red);"></span>Удалено</span>
+                            <span class="stat-val" id="statDeletedCount" style="color: #fb7185;">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tile">
+                    <div class="tile-head">
+                        <h2>Профиль · Смена имени</h2>
+                        <span class="tag-pill">PUT</span>
+                    </div>
+                    <form id="usernameChangeForm" class="stack" novalidate>
+                        <div class="inp-group">
+                            <label for="newUsernameInp">Новое имя (от 2 символов)</label>
+                            <input type="text" id="newUsernameInp" placeholder="Введите новое имя" required minlength="2">
+                        </div>
+                        <button type="submit" class="btn-red">Сохранить новое имя</button>
+                        <div id="userOkMsg" class="msg-good" style="display: none;"></div>
+                        <div id="userErrMsg" class="msg-bad" style="display: none;"></div>
+                    </form>
+                </div>
+
+                <div class="tile">
+                    <div class="tile-head">
+                        <h2>Безопасность · Смена пароля</h2>
+                        <span class="tag-pill">PUT</span>
+                    </div>
+                    <form id="passChangeForm" class="stack" novalidate>
+                        <div class="inp-group">
+                            <label for="curPassInp">Текущий пароль</label>
+                            <input type="password" id="curPassInp" placeholder="Введите текущий пароль" required>
+                        </div>
+                        <div class="inp-group">
+                            <label for="newPassInp">Новый пароль (от 8 символов)</label>
+                            <input type="password" id="newPassInp" placeholder="Минимум 8 символов" required minlength="8">
+                        </div>
+                        <button type="submit" class="btn-red">Сохранить новый пароль</button>
+                        <div id="passOkMsg" class="msg-good" style="display: none;"></div>
+                        <div id="passErrMsg" class="msg-bad" style="display: none;"></div>
+                    </form>
+                </div>
+
+                <div id="superAdminTile" class="tile" style="grid-column: 1 / -1; display: none;">
+                    <div class="tile-head">
+                        <h2>Команда администраторов</h2>
+                        <span class="role-chip">Superadmin</span>
+                    </div>
+                    <form id="addAdminForm" class="stack" novalidate>
+                        <div class="inp-group">
+                            <label for="newAdmUser">Логин нового админа</label>
+                            <input type="text" id="newAdmUser" placeholder="Например: editor_1" required minlength="3">
+                        </div>
+                        <div class="inp-group">
+                            <label for="newAdmPass">Пароль нового админа (от 8 символов)</label>
+                            <input type="password" id="newAdmPass" placeholder="Минимум 8 символов" required minlength="8">
+                        </div>
+                        <button type="submit" class="btn-red">Добавить администратора</button>
+                        <div id="admOkMsg" class="msg-good" style="display: none;"></div>
+                        <div id="admErrMsg" class="msg-bad" style="display: none;"></div>
+                    </form>
+
+                    <div style="margin-top: 18px;">
+                        <div class="inp-group"><label>Активные администраторы</label></div>
+                        <div id="adminsTeamList" class="news-feed" style="margin-top: 8px;"></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <div id="cornerLoginModal" class="modal-bg">
+        <div class="modal-card">
+            <button type="button" id="closeCornerModal" class="mini-btn" style="position: absolute; top: 18px; right: 18px;">✕</button>
+            <span class="hero-tag">Личный кабинет</span>
+            <h2 style="margin: 14px 0 6px; font-size: 20px;">Авторизация</h2>
+            <p style="margin: 0 0 18px; font-size: 13px; color: var(--sub);">Войдите, чтобы открыть профиль и управление.</p>
+            <form id="modalLoginForm" class="stack" novalidate>
+                <div class="inp-group">
+                    <label for="modalUserInp">Логин</label>
+                    <input type="text" id="modalUserInp" placeholder="Введите логин" required>
+                </div>
+                <div class="inp-group">
+                    <label for="modalPassInp">Пароль</label>
+                    <input type="password" id="modalPassInp" placeholder="Введите пароль" required>
+                </div>
+                <button type="submit" class="btn-red" style="width: 100%;">Войти</button>
+                <div id="modalLoginErr" class="msg-bad" style="display: none;"></div>
+            </form>
+        </div>
+    </div>
+
+    <div id="adminCommentsModal" class="modal-bg">
+        <div class="modal-card" style="max-width: 560px;">
+            <button type="button" id="closeAdminCommentsModal" class="mini-btn" style="position: absolute; top: 18px; right: 18px;">✕</button>
+            <span class="hero-tag">Модерация</span>
+            <h2 id="adminCommentsModalTitle" style="margin: 12px 0 14px; font-size: 18px;">Комментарии к новости</h2>
+            <div id="adminCommentsModalBody" class="news-feed"></div>
+        </div>
+    </div>
+
+    <script>
+        const BASE_API = 'http://127.0.0.1:8000';
+        const API_URL = `${BASE_API}/api/news`;
+        const LOGIN_URL = `${BASE_API}/api/admin/login`;
+        const PROFILE_URL = `${BASE_API}/api/admin/profile`;
+        const USERNAME_URL = `${BASE_API}/api/admin/username`;
+        const AVATAR_URL = `${BASE_API}/api/admin/avatar`;
+        const REGISTER_URL = `${BASE_API}/api/admin/register`;
+        const PASS_URL = `${BASE_API}/api/admin/change-password`;
+        const ADMINS_URL = `${BASE_API}/api/admins`;
+        const COMMENTS_URL = `${BASE_API}/api/comments`;
+        const BLOCK_AUTHOR_URL = `${BASE_API}/api/comments/block-author`;
+        const MIN_PASS_LEN = 8;
+
+        const KEY_TOKEN = 'dotaAdminToken';
+        const KEY_USER = 'dotaAdminUser';
+        const KEY_ROLE = 'dotaAdminRole';
+
+        const getToken = () => sessionStorage.getItem(KEY_TOKEN) || '';
+        const getUser = () => sessionStorage.getItem(KEY_USER) || '';
+        const getRole = () => sessionStorage.getItem(KEY_ROLE) || 'admin';
+
+        function saveSession(token, user, role) {
+            sessionStorage.setItem(KEY_TOKEN, token);
+            sessionStorage.setItem(KEY_USER, user);
+            sessionStorage.setItem(KEY_ROLE, role || 'admin');
+        }
+
+        function dropSession() {
+            [KEY_TOKEN, KEY_USER, KEY_ROLE].forEach((k) => sessionStorage.removeItem(k));
+        }
+
+        function headersWithAuth(extra = {}) {
+            const t = getToken();
+            const u = getUser();
+            return {
+                ...(t ? { 'X-Admin-Token': t } : {}),
+                ...(u ? { 'X-Admin-User': u } : {}),
+                ...extra
+            };
+        }
+
+        function esc(s) {
+            return String(s ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function imgPath(img) {
+            if (!img) return 'images/news1.jpg';
+            if (img.startsWith('http') || img.startsWith('data:') || img.startsWith('images/')) return img;
+            return `images/${img}`;
+        }
+
+        function imgText(img) {
+            if (!img) return 'news1.jpg';
+            if (img.startsWith('data:image/')) return 'загруженное фото';
+            return img.length > 42 ? img.slice(0, 32) + '...' : img;
+        }
+
+        function roleRu(role) {
+            if (role === 'superadmin') return 'Суперадмин';
+            if (role === 'admin') return 'Админ';
+            if (role === 'user') return 'Читатель';
+            return 'Гость';
+        }
+
+        async function doLogin(username, password) {
+            const u = username.trim();
+            try {
+                const res = await fetch(LOGIN_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: u, password })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    saveSession(data.token || `adm-${data.id || u}`, data.username || u, data.role || 'admin');
+                    return { ok: true, profile: data };
+                }
+                if (res.status === 401) return { ok: false, msg: 'Неверный логин или пароль' };
+            } catch (_) {}
+
+            if (u === 'admin' && password === 'dota2admin') {
+                saveSession('local-superadmin', 'admin', 'superadmin');
+                return { ok: true, profile: null };
+            }
+            return { ok: false, msg: 'Неверный логин или пароль' };
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const guestScreen = document.getElementById('guestScreen');
+            const workspaceScreen = document.getElementById('workspaceScreen');
+            const dockPills = document.getElementById('dockPills');
+            const cabinetCornerBtn = document.getElementById('cabinetCornerBtn');
+            const cabinetCornerLabel = document.getElementById('cabinetCornerLabel');
+            const cabinetDot = document.getElementById('cabinetDot');
+            const logoutCornerBtn = document.getElementById('logoutCornerBtn');
+            const cornerLoginModal = document.getElementById('cornerLoginModal');
+
+            const cabAvatar = document.getElementById('cabAvatar');
+            const cabAvatarImg = document.getElementById('cabAvatarImg');
+            const avatarFileInp = document.getElementById('avatarFileInp');
+            const avatarWrapBtn = document.getElementById('avatarWrapBtn');
+            const resetAvatarBtn = document.getElementById('resetAvatarBtn');
+            const avatarStatusMsg = document.getElementById('avatarStatusMsg');
+
+            const statAddedCount = document.getElementById('statAddedCount');
+            const statEditedCount = document.getElementById('statEditedCount');
+            const statDeletedCount = document.getElementById('statDeletedCount');
+
+            const cModal = document.getElementById('adminCommentsModal');
+            const cBody = document.getElementById('adminCommentsModalBody');
+            const cTitle = document.getElementById('adminCommentsModalTitle');
+            let currentAdminNewsId = null;
+
+            let newsCache = {};
+            let uploadedDataUrl = '';
+            const PHOTO_MARK = '[загруженное фото]';
+
+            document.getElementById('closeAdminCommentsModal')?.addEventListener('click', () => cModal?.classList.remove('open'));
+            cModal?.addEventListener('click', (e) => { if (e.target === cModal) cModal.classList.remove('open'); });
+
+            window.openAdminComments = async (newsId, title = '') => {
+                currentAdminNewsId = newsId;
+                cTitle.textContent = title ? `Комментарии · ${title}` : `Комментарии к новости #${newsId}`;
+                cBody.innerHTML = '<p style="color: var(--muted); font-size: 13px;">Загрузка...</p>';
+                cModal.classList.add('open');
+
+                try {
+                    const res = await fetch(`${COMMENTS_URL}?news_id=${encodeURIComponent(newsId)}`);
+                    const list = res.ok ? await res.json() : [];
+                    cBody.innerHTML = list.length
+                        ? list.map((c) => `
+                            <div class="feed-card">
+                                <div>
+                                    <div class="feed-title">${esc(c.author)} <span class="role-chip">${roleRu(c.author_role)}</span> · ♥ ${c.likes || 0}</div>
+                                    <div class="feed-meta">${esc(c.text)}</div>
+                                </div>
+                                <div class="feed-btns">
+                                    <button type="button" class="icon-act edit" onclick="admDelComment(${c.id})">Удалить</button>
+                                    <button type="button" class="icon-act del" onclick="admBlockAuthor('${esc(c.author)}')">Блок</button>
+                                </div>
+                            </div>
+                        `).join('')
+                        : '<p style="color: var(--muted); font-size: 13px;">Комментариев пока нет.</p>';
+                } catch (_) {
+                    cBody.innerHTML = '<div class="msg-bad">Нет связи с сервером</div>';
+                }
+            };
+
+            window.admDelComment = async (id) => {
+                const res = await fetch(`${COMMENTS_URL}/${id}`, { method: 'DELETE', headers: headersWithAuth() });
+                if (res.ok && currentAdminNewsId) {
+                    await window.openAdminComments(currentAdminNewsId);
+                    await loadAllNews();
+                }
+            };
+
+            window.admBlockAuthor = async (author) => {
+                if (!confirm(`Заблокировать "${author}" и удалить его комментарии?`)) return;
+                const res = await fetch(`${BLOCK_AUTHOR_URL}?username=${encodeURIComponent(author)}`, {
+                    method: 'POST',
+                    headers: headersWithAuth()
+                });
+                if (res.ok && currentAdminNewsId) {
+                    await window.openAdminComments(currentAdminNewsId);
+                    await loadAllNews();
+                }
+            };
+
+            function applyUsernameEverywhere(username) {
+                const clean = username || 'admin';
+                cabinetCornerLabel.textContent = clean;
+                document.getElementById('cabUsername').textContent = clean;
+                cabAvatar.textContent = (clean[0] || 'A').toUpperCase();
+            }
+
+            function applyAvatarView(avatarData, username) {
+                cabAvatar.textContent = (username?.[0] || 'A').toUpperCase();
+                if (avatarData && (avatarData.startsWith('data:image/') || avatarData.startsWith('http') || avatarData.startsWith('images/'))) {
+                    cabAvatarImg.src = avatarData;
+                    cabAvatarImg.style.display = 'block';
+                    cabAvatar.style.display = 'none';
+                    resetAvatarBtn.style.display = 'inline-block';
+                } else {
+                    cabAvatarImg.removeAttribute('src');
+                    cabAvatarImg.style.display = 'none';
+                    cabAvatar.style.display = 'grid';
+                    resetAvatarBtn.style.display = 'none';
+                }
+            }
+
+            function applyStatsView(profile) {
+                statAddedCount.textContent = String(profile?.added_count ?? 0);
+                statEditedCount.textContent = String(profile?.edited_count ?? 0);
+                statDeletedCount.textContent = String(profile?.deleted_count ?? 0);
+            }
+
+            async function loadProfileData(initialProfile = null) {
+                const user = getUser() || 'admin';
+                if (initialProfile) {
+                    applyUsernameEverywhere(initialProfile.username || user);
+                    applyAvatarView(initialProfile.avatar, initialProfile.username || user);
+                    applyStatsView(initialProfile);
+                }
+                try {
+                    const res = await fetch(PROFILE_URL, { headers: headersWithAuth() });
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    const actualName = data.username || user;
+                    if (actualName !== getUser() && getToken()) {
+                        saveSession(getToken(), actualName, data.role || getRole());
+                    }
+                    applyUsernameEverywhere(actualName);
+                    applyAvatarView(data.avatar, actualName);
+                    applyStatsView(data);
+                } catch (_) {}
+            }
+
+            function openView(viewId) {
+                document.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewId));
+                document.querySelectorAll('.view-section').forEach(sec => {
+                    sec.style.display = sec.id === viewId
+                        ? (sec.classList.contains('bento-studio') || sec.classList.contains('cabinet-bento') ? 'grid' : 'block')
+                        : 'none';
+                });
+                if (viewId === 'viewCabinet' && getToken()) loadProfileData();
+            }
+
+            document.querySelectorAll('.pill-btn').forEach(btn => btn.addEventListener('click', () => openView(btn.dataset.view)));
+
+            cabinetCornerBtn.addEventListener('click', () => {
+                if (!getToken()) {
+                    document.getElementById('modalLoginErr').style.display = 'none';
+                    cornerLoginModal.classList.add('open');
+                    document.getElementById('modalUserInp').focus();
+                    return;
+                }
+                openView('viewCabinet');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            });
+
+            document.getElementById('closeCornerModal').addEventListener('click', () => cornerLoginModal.classList.remove('open'));
+            cornerLoginModal.addEventListener('click', (e) => { if (e.target === cornerLoginModal) cornerLoginModal.classList.remove('open'); });
+
+            function refreshAuthState(initialProfile = null) {
+                const logged = Boolean(getToken());
+                const user = getUser() || 'admin';
+                const isSuper = logged && getRole() === 'superadmin';
+
+                guestScreen.style.display = logged ? 'none' : 'grid';
+                workspaceScreen.style.display = logged ? 'block' : 'none';
+                dockPills.style.display = logged ? 'flex' : 'none';
+                logoutCornerBtn.style.display = logged ? 'inline-block' : 'none';
+                cabinetDot.classList.toggle('on', logged);
+                cabinetCornerLabel.textContent = logged ? user : 'Личный кабинет';
+
+                document.getElementById('cabUsername').textContent = user;
+                document.getElementById('cabRoleChip').textContent = roleRu(isSuper ? 'superadmin' : 'admin');
+                document.getElementById('cabRoleText').textContent = isSuper
+                    ? 'Полные права суперадминистратора: модерация новостей, комментариев и управление составом админов.'
+                    : 'Права администратора: создание, редактирование и модерация новостей и комментариев.';
+                document.getElementById('superAdminTile').style.display = isSuper ? 'block' : 'none';
+
+                if (logged) {
+                    applyAvatarView(null, user);
+                    loadProfileData(initialProfile);
+                    openView('viewStudio');
+                    loadAllNews();
+                    if (isSuper) loadAdmins();
+                }
+            }
+
+            async function submitLoginForm(userVal, passVal, errEl) {
+                errEl.style.display = 'none';
+                if (!userVal || !passVal) {
+                    errEl.textContent = 'Заполните логин и пароль';
+                    errEl.style.display = 'block';
+                    return;
+                }
+                const res = await doLogin(userVal, passVal);
+                if (!res.ok) {
+                    errEl.textContent = res.msg;
+                    errEl.style.display = 'block';
+                    return;
+                }
+                cornerLoginModal.classList.remove('open');
+                refreshAuthState(res.profile || null);
+            }
+
+            document.getElementById('mainLoginForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                submitLoginForm(document.getElementById('mainUserInp').value, document.getElementById('mainPassInp').value, document.getElementById('mainLoginErr'));
+            });
+
+            document.getElementById('modalLoginForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                submitLoginForm(document.getElementById('modalUserInp').value, document.getElementById('modalPassInp').value, document.getElementById('modalLoginErr'));
+            });
+
+            logoutCornerBtn.addEventListener('click', () => { dropSession(); refreshAuthState(); });
+
+            function showAvatarNotice(text, isErr = false) {
+                avatarStatusMsg.textContent = text;
+                avatarStatusMsg.style.color = isErr ? '#fb7185' : '#4ade80';
+                avatarStatusMsg.style.display = 'inline';
+                setTimeout(() => { avatarStatusMsg.style.display = 'none'; }, 2400);
+            }
+
+            async function saveAvatarToServer(avatarValue) {
+                const user = getUser() || 'admin';
+                try {
+                    const res = await fetch(AVATAR_URL, {
+                        method: 'PUT',
+                        headers: headersWithAuth({ 'Content-Type': 'application/json' }),
+                        body: JSON.stringify({ avatar: avatarValue })
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        applyAvatarView(data.avatar, user);
+                        showAvatarNotice(avatarValue ? 'Фото сохранено' : 'Фото удалено');
+                        return;
+                    }
+                } catch (_) {}
+                applyAvatarView(avatarValue, user);
+                showAvatarNotice(avatarValue ? 'Фото обновлено' : 'Фото удалено');
+            }
+
+            avatarWrapBtn.addEventListener('click', () => avatarFileInp.click());
+            avatarFileInp.addEventListener('change', () => {
+                const file = avatarFileInp.files?.[0];
+                if (!file) return;
+                if (!file.type.startsWith('image/')) { showAvatarNotice('Выберите файл изображения', true); return; }
+                if (file.size > 2_500_000) { showAvatarNotice('Файл больше 2.5 МБ', true); return; }
+                const reader = new FileReader();
+                reader.onload = async () => { await saveAvatarToServer(String(reader.result || '')); };
+                reader.readAsDataURL(file);
+                avatarFileInp.value = '';
+            });
+            resetAvatarBtn.addEventListener('click', async () => { await saveAvatarToServer(null); });
+
+            document.getElementById('usernameChangeForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const okEl = document.getElementById('userOkMsg');
+                const errEl = document.getElementById('userErrMsg');
+                const inp = document.getElementById('newUsernameInp');
+                okEl.style.display = 'none';
+                errEl.style.display = 'none';
+
+                const newName = inp.value.trim();
+                if (newName.length < 2) {
+                    errEl.textContent = 'Имя должно быть не короче 2 символов';
+                    errEl.style.display = 'block';
+                    return;
+                }
+
+                try {
+                    const res = await fetch(USERNAME_URL, {
+                        method: 'PUT',
+                        headers: headersWithAuth({ 'Content-Type': 'application/json' }),
+                        body: JSON.stringify({ new_username: newName })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        errEl.textContent = data.detail || 'Ошибка смены имени';
+                        errEl.style.display = 'block';
+                        return;
+                    }
+                    const updatedName = data.username || newName;
+                    saveSession(getToken(), updatedName, data.role || getRole());
+                    applyUsernameEverywhere(updatedName);
+                    if (data.avatar) applyAvatarView(data.avatar, updatedName);
+                    inp.value = '';
+                    okEl.textContent = data.message || 'Имя успешно изменено';
+                    okEl.style.display = 'block';
+                    if (getRole() === 'superadmin') await loadAdmins();
+                } catch (_) {
+                    errEl.textContent = 'Нет связи с FastAPI (127.0.0.1:8000)';
+                    errEl.style.display = 'block';
+                }
+            });
+
+            const newsFileInp = document.getElementById('newsFileInp');
+            const newsUploadBtn = document.getElementById('newsUploadBtn');
+            const newsImgInp = document.getElementById('newsImgInp');
+
+            newsUploadBtn.addEventListener('click', () => newsFileInp.click());
+            newsFileInp.addEventListener('change', () => {
+                const f = newsFileInp.files?.[0];
+                if (!f || !f.type.startsWith('image/')) return;
+                const r = new FileReader();
+                r.onload = () => {
+                    uploadedDataUrl = String(r.result || '');
+                    newsImgInp.value = PHOTO_MARK;
+                    newsUploadBtn.textContent = f.name;
+                };
+                r.readAsDataURL(f);
+            });
+
+            async function loadAllNews() {
+                const approvedFeed = document.getElementById('approvedFeed');
+                const pendingFeed = document.getElementById('pendingFeed');
+                const pendingBadge = document.getElementById('pendingBadge');
+
+                try {
+                    const res = await fetch(API_URL);
+                    if (!res.ok) throw new Error();
+                    const list = await res.json();
+                    newsCache = {};
+                    list.forEach(item => { newsCache[item.id] = item; });
+
+                    const approved = list.filter(x => x.status === 'approved');
+                    const pending = list.filter(x => x.status === 'pending');
+
+                    pendingBadge.textContent = String(pending.length);
+                    pendingBadge.style.display = pending.length > 0 ? 'inline-block' : 'none';
+
+                    approvedFeed.innerHTML = approved.length
+                        ? approved.map(item => `
+                            <div class="feed-card">
+                                <div class="feed-left">
+                                    <img class="feed-thumb" src="${imgPath(item.image)}" alt="">
+                                    <div style="min-width: 0;">
+                                        <div class="feed-title">${esc(item.title)}</div>
+                                        <div class="feed-meta">ID #${item.id} · ${esc(imgText(item.image))}</div>
+                                    </div>
+                                </div>
+                                <div class="feed-btns">
+                                    <button type="button" class="icon-act comm" onclick="openAdminComments(${item.id}, '${esc(item.title)}')">
+                                        💬 ${item.comments_count ?? 0} · ♥ ${item.likes ?? 0}
+                                    </button>
+                                    <button type="button" class="icon-act edit" onclick="startEdit(${item.id})">Изменить</button>
+                                    <button type="button" class="icon-act del" onclick="removeItem(${item.id})">Удалить</button>
+                                </div>
+                            </div>
+                        `).join('')
+                        : '<p style="color: var(--muted); font-size: 13px;">Опубликованных новостей пока нет.</p>';
+
+                    pendingFeed.innerHTML = pending.length
+                        ? pending.map(item => `
+                            <div class="feed-card">
+                                <div class="feed-left">
+                                    <img class="feed-thumb" src="${imgPath(item.image)}" alt="">
+                                    <div style="min-width: 0;">
+                                        <div class="feed-title">${esc(item.title)}</div>
+                                        <div class="feed-meta">${esc(item.description)}</div>
+                                    </div>
+                                </div>
+                                <div class="feed-btns">
+                                    <button type="button" class="icon-act ok" onclick="approveItem(${item.id})">Одобрить</button>
+                                    <button type="button" class="icon-act edit" onclick="startEdit(${item.id})">В форму</button>
+                                    <button type="button" class="icon-act del" onclick="removeItem(${item.id})">Отклонить</button>
+                                </div>
+                            </div>
+                        `).join('')
+                        : '<p style="color: var(--muted); font-size: 13px;">Новых заявок на рассмотрении нет.</p>';
+                } catch (_) {
+                    approvedFeed.innerHTML = '<div class="msg-bad">Нет связи с FastAPI (127.0.0.1:8000)</div>';
+                }
+            }
+
+            function resetEditor() {
+                document.getElementById('newsEditorForm').reset();
+                document.getElementById('newsEditId').value = '';
+                document.getElementById('formHeading').textContent = 'Новая публикация';
+                document.getElementById('newsSaveBtn').textContent = 'Опубликовать';
+                document.getElementById('newsCancelBtn').style.display = 'none';
+                newsUploadBtn.textContent = '+ Фото';
+                uploadedDataUrl = '';
+            }
+
+            document.getElementById('newsCancelBtn').addEventListener('click', resetEditor);
+            document.getElementById('reloadAllBtn').addEventListener('click', loadAllNews);
+
+            document.getElementById('newsEditorForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const title = document.getElementById('newsTitleInp').value.trim();
+                const description = document.getElementById('newsBodyInp').value.trim();
+                const rawImg = newsImgInp.value.trim();
+                const editId = document.getElementById('newsEditId').value.trim();
+                if (!title || !description) return;
+
+                let image = 'news1.jpg';
+                if (rawImg === PHOTO_MARK && uploadedDataUrl) image = uploadedDataUrl;
+                else if (rawImg && rawImg !== PHOTO_MARK) image = rawImg;
+                else if (editId && newsCache[editId]?.image) image = newsCache[editId].image;
+
+                const res = await fetch(editId ? `${API_URL}/${editId}` : API_URL, {
+                    method: editId ? 'PUT' : 'POST',
+                    headers: headersWithAuth({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ title, description, image, status: 'approved' })
+                });
+
+                if (res.ok) {
+                    resetEditor();
+                    const ok = document.getElementById('newsSavedMsg');
+                    ok.style.display = 'block';
+                    setTimeout(() => { ok.style.display = 'none'; }, 2000);
+                    await Promise.all([loadAllNews(), loadProfileData()]);
+                }
+            });
+
+            document.getElementById('passChangeForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const okEl = document.getElementById('passOkMsg');
+                const errEl = document.getElementById('passErrMsg');
+                const curPass = document.getElementById('curPassInp').value;
+                const newPass = document.getElementById('newPassInp').value;
+                okEl.style.display = 'none';
+                errEl.style.display = 'none';
+
+                if (newPass.length < MIN_PASS_LEN) {
+                    errEl.textContent = `Новый пароль должен быть не короче ${MIN_PASS_LEN} символов`;
+                    errEl.style.display = 'block';
+                    return;
+                }
+
+                const res = await fetch(PASS_URL, {
+                    method: 'PUT',
+                    headers: headersWithAuth({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ current_password: curPass, new_password: newPass })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    errEl.textContent = data.detail || 'Ошибка смены пароля';
+                    errEl.style.display = 'block';
+                    return;
+                }
+                e.target.reset();
+                okEl.textContent = data.message || 'Пароль обновлён';
+                okEl.style.display = 'block';
+            });
+
+            async function loadAdmins() {
+                const box = document.getElementById('adminsTeamList');
+                try {
+                    const res = await fetch(ADMINS_URL, { headers: headersWithAuth() });
+                    if (!res.ok) return;
+                    const list = await res.json();
+                    box.innerHTML = list.map(a => `
+                        <div class="feed-card">
+                            <div>
+                                <div class="feed-title">${esc(a.username)} <span class="role-chip">${roleRu(a.role)}</span></div>
+                                <div class="feed-meta">+${a.added_count || 0} / ✎${a.edited_count || 0} / 🗑${a.deleted_count || 0}</div>
+                            </div>
+                            ${a.role !== 'superadmin'
+                                ? `<button type="button" class="icon-act del" onclick="kickAdmin(${a.id})">Снять</button>`
+                                : '<span class="role-chip">Главный</span>'}
+                        </div>
+                    `).join('');
+                } catch (_) {}
+            }
+
+            document.getElementById('addAdminForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const okEl = document.getElementById('admOkMsg');
+                const errEl = document.getElementById('admErrMsg');
+                const newUser = document.getElementById('newAdmUser').value.trim();
+                const newPass = document.getElementById('newAdmPass').value;
+                okEl.style.display = 'none';
+                errEl.style.display = 'none';
+
+                if (newPass.length < MIN_PASS_LEN) {
+                    errEl.textContent = `Пароль должен быть не короче ${MIN_PASS_LEN} символов`;
+                    errEl.style.display = 'block';
+                    return;
+                }
+
+                const res = await fetch(REGISTER_URL, {
+                    method: 'POST',
+                    headers: headersWithAuth({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ username: newUser, password: newPass })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    errEl.textContent = data.detail || 'Ошибка назначения';
+                    errEl.style.display = 'block';
+                    return;
+                }
+                e.target.reset();
+                okEl.textContent = `Администратор "${data.username}" добавлен`;
+                okEl.style.display = 'block';
+                await loadAdmins();
+            });
+
+            window.startEdit = (id) => {
+                const item = newsCache[id];
+                if (!item) return;
+                openView('viewStudio');
+                document.getElementById('newsEditId').value = String(item.id);
+                document.getElementById('newsTitleInp').value = item.title || '';
+                document.getElementById('newsBodyInp').value = item.description || '';
+                newsImgInp.value = imgText(item.image || '');
+                document.getElementById('formHeading').textContent = `Редактирование #${item.id}`;
+                document.getElementById('newsSaveBtn').textContent = 'Сохранить изменения';
+                document.getElementById('newsCancelBtn').style.display = 'inline-block';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            window.approveItem = async (id) => {
+                const item = newsCache[id];
+                if (!item) return;
+                const res = await fetch(`${API_URL}/${id}`, {
+                    method: 'PUT',
+                    headers: headersWithAuth({ 'Content-Type': 'application/json' }),
+                    body: JSON.stringify({ title: item.title, description: item.description, image: item.image || 'news1.jpg', status: 'approved' })
+                });
+                if (res.ok) await Promise.all([loadAllNews(), loadProfileData()]);
+            };
+
+            window.removeItem = async (id) => {
+                if (!confirm('Удалить запись?')) return;
+                const res = await fetch(`${API_URL}/${id}`, { method: 'DELETE', headers: headersWithAuth() });
+                if (res.ok) await Promise.all([loadAllNews(), loadProfileData()]);
+            };
+
+            window.kickAdmin = async (id) => {
+                if (!confirm('Снять администратора?')) return;
+                const res = await fetch(`${ADMINS_URL}/${id}`, { method: 'DELETE', headers: headersWithAuth() });
+                if (res.ok) await loadAdmins();
+            };
+
+            refreshAuthState();
+        });
+    </script>
+</body>
+</html>

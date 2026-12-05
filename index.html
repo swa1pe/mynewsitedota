@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новости Dota 2</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="studio-theme">
+
+    <header class="header">
+        <div class="header-left">
+            <a href="index.html" aria-label="На главную">
+                <img src="images/logo.png" alt="Logo" class="logo-img">
+            </a>
+            <span class="brand-pill">Dota 2 News</span>
+        </div>
+
+        <nav class="header-nav" aria-label="Навигация портала">
+            <div class="header-group">
+                <button type="button" class="nav-btn suggest-cta-btn" id="openModalBtn">Предложить новость</button>
+            </div>
+
+            <span class="header-divider" aria-hidden="true"></span>
+
+            <div class="header-group">
+                <span class="role-pill" id="headerRoleBadge" style="display: none;"></span>
+                <button type="button" class="nav-btn" id="userAuthBtn">Войти</button>
+                <a href="admin.html" class="nav-btn admin-link-btn">Админ-панель</a>
+            </div>
+        </nav>
+
+        <button type="button" class="burger-btn" id="burgerBtn" aria-label="Меню">
+            <span></span><span></span><span></span>
+        </button>
+    </header>
+
+    <div class="mobile-menu" id="mobileMenu">
+        <button type="button" class="close-btn" id="closeBtn">&times;</button>
+        <nav class="mobile-nav">
+            <a href="#newsSection" class="nav-link">Главная</a>
+            <button type="button" class="nav-btn suggest-cta-btn" id="openModalBtnMobile">Предложить новость</button>
+            <button type="button" class="nav-btn" id="userAuthBtnMobile">Войти</button>
+            <a href="admin.html" class="nav-link">Админ-панель</a>
+        </nav>
+    </div>
+
+    <section class="hero-video-section">
+        <video class="hero-video-bg" autoplay loop muted playsinline poster="images/news1.jpg">
+            <source src="images/hero-bg.mp4" type="video/mp4">
+        </video>
+        <div class="hero-video-overlay"></div>
+        <div class="hero-video-content">
+            <h1 class="hero-video-title">«СОВРЕМЕННЫЙ МНОГОПОЛЬЗОВАТЕЛЬСКИЙ ШЕДЕВР DOTA 2»</h1>
+            <p class="hero-video-subtitle">Главные новости Dota 2, свежие патчи, итоги The International и события киберспорта</p>
+        </div>
+    </section>
+
+    <main class="main-content" id="newsSection">
+        <h2 class="main-title">ПОСЛЕДНИЕ НОВОСТИ DOTA 2</h2>
+        <div class="news-grid"></div>
+    </main>
+
+    <footer class="footer">
+        <div class="footer-content">
+            <p>&copy; 2026 Dota 2 News. Все права защищены.</p>
+        </div>
+    </footer>
+
+    <!-- Предложить новость -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-window">
+            <button type="button" class="modal-close" id="closeModalBtn">&times;</button>
+            <h2 class="modal-title">Предложить новость</h2>
+            <form id="suggestForm" class="suggest-form" novalidate>
+                <div class="form-group">
+                    <label for="authorName">Ваше имя или Nickname:</label>
+                    <input type="text" id="authorName" placeholder="Например: swa1pe" required>
+                    <span class="error-msg" id="nameError"></span>
+                </div>
+                <div class="form-group">
+                    <label for="newsTitle">Заголовок новости:</label>
+                    <input type="text" id="newsTitle" placeholder="Введите заголовок..." required>
+                    <span class="error-msg" id="titleError"></span>
+                </div>
+                <div class="form-group">
+                    <label for="newsText">Текст новости / Ссылка:</label>
+                    <textarea id="newsText" rows="4" placeholder="Опишите подробнее новость..." required></textarea>
+                    <span class="error-msg" id="textError"></span>
+                </div>
+                <button type="submit" class="submit-btn">Отправить на модерацию</button>
+                <div class="success-msg" id="successMsg">Новость успешно отправлена на рассмотрение в админку!</div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Вход / регистрация обычного пользователя -->
+    <div class="modal-overlay" id="userModalOverlay">
+        <div class="modal-window">
+            <button type="button" class="modal-close" id="closeUserModalBtn">&times;</button>
+            <h2 class="modal-title" id="userModalTitle">Вход читателя</h2>
+            <form id="userAuthForm" class="suggest-form" novalidate>
+                <div class="form-group">
+                    <label for="readerUsername">Имя пользователя:</label>
+                    <input type="text" id="readerUsername" placeholder="Ваш ник" required>
+                </div>
+                <div class="form-group">
+                    <label for="readerPassword">Пароль (от 8 символов):</label>
+                    <input type="password" id="readerPassword" placeholder="Минимум 8 символов" required minlength="8">
+                    <span class="error-msg" id="readerErrMsg"></span>
+                </div>
+                <button type="submit" class="submit-btn" id="readerSubmitBtn">Войти</button>
+                <button type="button" class="nav-btn" id="toggleUserModeBtn" style="margin-top: 8px; width: 100%;">Нет аккаунта? Регистрация</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Чтение статьи + лайк статьи + комментарии с лайками и модерацией -->
+    <div class="modal-overlay" id="articleModalOverlay">
+        <div class="modal-window article-modal-window">
+            <button type="button" class="modal-close" id="closeArticleModal">&times;</button>
+            <img id="articleModalImg" src="" alt="News Image" class="article-modal-img">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
+                <h2 class="modal-title" id="articleModalTitle" style="margin: 0;">Заголовок новости</h2>
+                <button type="button" class="like-pill-btn" id="articleLikeBtn">
+                    <span>♥</span>
+                    <span id="articleLikesCount">0</span>
+                </button>
+            </div>
+            <p class="article-modal-text" id="articleModalText">Полный текст новости...</p>
+
+            <div id="articleCommentsBox" style="margin-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 14px;">
+                <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap;">
+                    <h3 style="margin: 0; font-size: 16px;">Комментарии</h3>
+                    <span class="role-pill" id="composerRoleBadge">Роль: Гость</span>
+                </div>
+                <form id="commentForm" style="display: flex; gap: 8px; margin-bottom: 12px;">
+                    <input type="text" id="commentInput" placeholder="Написать комментарий..." style="flex: 1; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18); background: rgba(0,0,0,0.4); color: #fff; font-family: inherit;">
+                    <button type="submit" class="submit-btn" style="width: auto; padding: 9px 16px;">Отправить</button>
+                </form>
+                <div id="commentErrMsg" class="error-msg" style="margin-bottom: 8px;"></div>
+                <div id="commentsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/script.js"></script>
+</body>
+</html>
