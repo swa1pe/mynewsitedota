@@ -9,17 +9,27 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import Boolean, Column, Integer, String, Text, create_engine, inspect, text
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./dota_news.db")
+# На случай, если Render или платформа отдаст ссылку с префиксом postgres:// вместо postgresql://
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+elif DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
 DEFAULT_ADMIN_USER = os.getenv("ADMIN_USERNAME", "admin")
 DEFAULT_ADMIN_PASS = os.getenv("ADMIN_PASSWORD", "dota2admin")
 MIN_PASSWORD_LEN = 8
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+# Для SQLite нужен check_same_thread, для PostgreSQL — pool_pre_ping
+if DATABASE_URL.startswith("sqlite"):
+    engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+else:
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -89,7 +99,7 @@ class LikeDB(Base):
 Base.metadata.create_all(bind=engine)
 
 
-def run_sqlite_migrations():
+def run_migrations():
     inspector = inspect(engine)
     tables = inspector.get_table_names()
 
@@ -121,7 +131,7 @@ def run_sqlite_migrations():
                 conn.execute(text("ALTER TABLE comments ADD COLUMN likes INTEGER NOT NULL DEFAULT 0"))
 
 
-run_sqlite_migrations()
+run_migrations()
 
 app = FastAPI(title="Dota 2 News API")
 app.add_middleware(
