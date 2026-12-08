@@ -796,7 +796,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    function openArticleModal(newsId, title, imgSrc, fullText, likes = 0) {
+    function openArticleModal(newsId, title, imgSrc, fullText, likes = 0, author = '') {
         closeAllModals();
         activeNewsId = newsId;
         if (commentErrMsg) commentErrMsg.textContent = '';
@@ -805,10 +805,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const titleEl = document.getElementById('articleModalTitle');
         const textEl = document.getElementById('articleModalText');
         const modalImg = document.getElementById('articleModalImg');
+        const authorBadge = document.getElementById('articleAuthorBadge');
 
         if (titleEl) titleEl.textContent = title;
         if (textEl) textEl.textContent = fullText;
         if (articleLikesCount) articleLikesCount.textContent = String(likes);
+
+        if (authorBadge) {
+            const cleanAuthor = (author || '').trim();
+            const isAdminAuthor = !cleanAuthor || ['admin', 'administrator', 'админ', 'администратор', 'суперадмин', 'редакция'].includes(cleanAuthor.toLowerCase());
+            if (!isAdminAuthor) {
+                authorBadge.textContent = `Предложил: ${cleanAuthor}`;
+                authorBadge.style.display = 'inline-flex';
+            } else {
+                authorBadge.textContent = '';
+                authorBadge.style.display = 'none';
+            }
+        }
 
         if (modalImg) {
             if (imgSrc) {
@@ -851,13 +864,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!card) return;
         const newsId = Number(card.dataset.id || 1);
         const likes = Number(card.dataset.likes || 0);
+        const author = card.dataset.author || '';
         const imgEl = card.querySelector('img');
         openArticleModal(
             newsId,
             card.querySelector('.card-title')?.textContent || '',
             imgEl ? imgEl.src : '',
             card.getAttribute('data-text') || 'Подробный текст статьи отсутствует.',
-            likes
+            likes,
+            author
         );
     });
 
@@ -881,6 +896,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.style.cursor = 'pointer';
                 card.dataset.id = String(item.id);
                 card.dataset.likes = String(item.likes ?? 0);
+                card.dataset.author = (item.author || '').trim();
                 card.setAttribute('data-text', item.description || 'Текст статьи не указан.');
                 const imgHtml = hasImage(item.image)
                     ? `<div class="card-img-wrap"><img loading="lazy" src="${resolveImgSrc(item.image)}" alt="${escapeHtml(item.title)}"></div>`
