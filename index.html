@@ -218,18 +218,21 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
 
     <!-- Чтение статьи + лайк + комментарии -->
     <div class="modal-overlay" id="articleModalOverlay">
         <div class="modal-window article-modal-window">
             <button type="button" class="modal-close" id="closeArticleModal">&times;</button>
             <img id="articleModalImg" src="" alt="News Image" class="article-modal-img">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px;">
-                <h2 class="modal-title" id="articleModalTitle" style="margin: 0;">Заголовок новости</h2>
+            <h2 class="modal-title" id="articleModalTitle" style="margin: 0 0 10px 0;">Заголовок новости</h2>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
                 <button type="button" class="like-pill-btn" id="articleLikeBtn">
                     <span>♥</span>
                     <span id="articleLikesCount">0</span>
                 </button>
+                <span id="articleAuthorBadge" class="role-pill role-user" style="display: none;"></span>
             </div>
             <p class="article-modal-text" id="articleModalText">Полный текст новости...</p>
 
