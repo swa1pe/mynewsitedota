@@ -1,10 +1,8 @@
-// Адрес бэкенда: локально - FastAPI на 127.0.0.1:8000, на хостинге - публичный URL (вставьте свой после деплоя)
 const PROD_API_URL = 'https://dota2news.onrender.com';
 const IS_LOCAL = ['localhost', '127.0.0.1', ''].includes(location.hostname);
 const BASE_API = IS_LOCAL ? 'http://127.0.0.1:8000' : PROD_API_URL;
 const API_URL = `${BASE_API}/api/news`;
-const ADMIN_LOGIN_URL = `${BASE_API}/api/admin/login`;
-const USER_LOGIN_URL = `${BASE_API}/api/user/login`;
+const UNIFIED_LOGIN_URL = `${BASE_API}/api/auth/login`;
 const USER_REGISTER_URL = `${BASE_API}/api/user/register`;
 const COMMENTS_URL = `${BASE_API}/api/comments`;
 const BLOCK_AUTHOR_URL = `${BASE_API}/api/comments/block-author`;
@@ -13,25 +11,40 @@ const TOKEN_STORAGE_KEY = 'dotaAdminToken';
 const USER_STORAGE_KEY = 'dotaAdminUser';
 const ROLE_STORAGE_KEY = 'dotaAdminRole';
 const READER_STORAGE_KEY = 'dotaReaderUser';
+const AVATAR_STORAGE_KEY = 'dotaUserAvatar';
 const GUEST_LIKE_KEY = 'dotaGuestLikeId';
-const DEFAULT_ADMIN_USER = 'admin';
-const DEFAULT_ADMIN_PASS = 'dota2admin';
 
 const getAdminToken = () => sessionStorage.getItem(TOKEN_STORAGE_KEY) || '';
 const getAdminUser = () => sessionStorage.getItem(USER_STORAGE_KEY) || '';
 const getAdminRole = () => sessionStorage.getItem(ROLE_STORAGE_KEY) || 'admin';
 const getReaderUser = () => sessionStorage.getItem(READER_STORAGE_KEY) || '';
+const getStoredAvatar = () => sessionStorage.getItem(AVATAR_STORAGE_KEY) || '';
 
-function setAdminSession(token, username, role = 'admin') {
+function setAdminSession(token, username, role = 'admin', avatar = '') {
     sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
     if (username) sessionStorage.setItem(USER_STORAGE_KEY, username);
     sessionStorage.setItem(ROLE_STORAGE_KEY, role || 'admin');
+    if (avatar) sessionStorage.setItem(AVATAR_STORAGE_KEY, avatar);
+    else sessionStorage.removeItem(AVATAR_STORAGE_KEY);
+}
+
+function clearAllSessions() {
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(USER_STORAGE_KEY);
+    sessionStorage.removeItem(ROLE_STORAGE_KEY);
+    sessionStorage.removeItem(READER_STORAGE_KEY);
+    sessionStorage.removeItem(AVATAR_STORAGE_KEY);
 }
 
 function authHeaders(extra = {}) {
     const t = getAdminToken();
     const u = getAdminUser();
     return { ...(t ? { 'X-Admin-Token': t } : {}), ...(u ? { 'X-Admin-User': u } : {}), ...extra };
+}
+
+function readerHeaders(extra = {}) {
+    const r = getReaderUser();
+    return { ...(r ? { 'X-Reader-User': r } : {}), ...extra };
 }
 
 /* ====== Уведомления (toast) ====== */
@@ -59,14 +72,14 @@ function showToast(message, type = 'info', duration = 4500) {
     if (duration > 0) setTimeout(remove, duration);
 }
 
-/* ====== Запрос к API: таймаут + понятные ошибки ====== */
+/* ====== Запрос к API ====== */
 async function apiRequest(url, options = {}, timeoutMs = 30000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const res = await fetch(url, { ...options, signal: controller.signal });
         let data = null;
-        try { data = await res.json(); } catch (_) { /* пустое тело ответа */ }
+        try { data = await res.json(); } catch (_) { }
         if (!res.ok) {
             const detail = data && typeof data.detail === 'string' ? data.detail : '';
             const err = new Error(detail || `Ошибка сервера (код ${res.status})`);
@@ -83,7 +96,6 @@ async function apiRequest(url, options = {}, timeoutMs = 30000) {
     }
 }
 
-/* ====== Состояние загрузки кнопки ====== */
 function setLoading(btn, isLoading, text = 'Загрузка...') {
     if (!btn) return;
     if (isLoading) {
@@ -117,12 +129,12 @@ function formatRoleLabel(role) {
 
 function getCurrentActorInfo() {
     if (getAdminToken()) {
-        return { name: getAdminUser() || 'admin', role: getAdminRole() };
+        return { name: getAdminUser() || 'admin', role: getAdminRole(), isAdmin: true, avatar: getStoredAvatar() };
     }
     if (getReaderUser()) {
-        return { name: getReaderUser(), role: 'user' };
+        return { name: getReaderUser(), role: 'user', isAdmin: false, avatar: getStoredAvatar() };
     }
-    return { name: 'Гость', role: 'guest' };
+    return { name: 'Гость', role: 'guest', isAdmin: false, avatar: '' };
 }
 
 function getLikeActorKey() {
@@ -136,6 +148,15 @@ function getLikeActorKey() {
     return guestId;
 }
 
+function renderAvatarContent(container, username, avatarUrl) {
+    if (!container) return;
+    if (avatarUrl) {
+        container.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(username)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;">`;
+    } else {
+        container.textContent = (username || 'U').slice(0, 1).toUpperCase();
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const burgerBtn = document.getElementById('burgerBtn');
     const mobileMenu = document.getElementById('mobileMenu');
@@ -144,64 +165,72 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const userAuthBtn = document.getElementById('userAuthBtn');
     const userAuthBtnMobile = document.getElementById('userAuthBtnMobile');
+    const headerProfileBtn = document.getElementById('headerProfileBtn');
+    const mobileProfileBtn = document.getElementById('mobileProfileBtn');
+    const headerAvatarWrap = document.getElementById('headerAvatarWrap');
+    const headerProfileName = document.getElementById('headerProfileName');
     const headerRoleBadge = document.getElementById('headerRoleBadge');
     const composerRoleBadge = document.getElementById('composerRoleBadge');
+
     const userModalOverlay = document.getElementById('userModalOverlay');
     const userAuthForm = document.getElementById('userAuthForm');
     const toggleUserModeBtn = document.getElementById('toggleUserModeBtn');
     const readerErrMsg = document.getElementById('readerErrMsg');
     let isRegisterMode = false;
 
-    function syncReaderUi() {
-        const reader = getReaderUser();
-        const label = reader ? `${reader} (выйти)` : 'Войти';
-        if (userAuthBtn) userAuthBtn.textContent = label;
-        if (userAuthBtnMobile) userAuthBtnMobile.textContent = label;
-        const authorInp = document.getElementById('authorName');
-        if (authorInp && reader && !authorInp.value) authorInp.value = reader;
-
+    function syncUserUi() {
         const actor = getCurrentActorInfo();
         const badgeInfo = formatRoleLabel(actor.role);
-        if (headerRoleBadge) {
-            if (actor.role === 'guest') {
-                headerRoleBadge.style.display = 'none';
-            } else {
+        const authorInp = document.getElementById('authorName');
+
+        if (actor.role === 'guest') {
+            if (userAuthBtn) userAuthBtn.style.display = 'inline-flex';
+            if (userAuthBtnMobile) userAuthBtnMobile.style.display = 'inline-flex';
+            if (headerProfileBtn) headerProfileBtn.style.display = 'none';
+            if (mobileProfileBtn) mobileProfileBtn.style.display = 'none';
+        } else {
+            if (userAuthBtn) userAuthBtn.style.display = 'none';
+            if (userAuthBtnMobile) userAuthBtnMobile.style.display = 'none';
+            if (headerProfileBtn) headerProfileBtn.style.display = 'inline-flex';
+            if (mobileProfileBtn) {
+                mobileProfileBtn.style.display = 'inline-flex';
+                mobileProfileBtn.textContent = `Профиль (${actor.name})`;
+            }
+            if (headerProfileName) headerProfileName.textContent = actor.name;
+            if (headerRoleBadge) {
                 headerRoleBadge.textContent = badgeInfo.text;
                 headerRoleBadge.className = `role-pill ${badgeInfo.cls}`;
-                headerRoleBadge.style.display = 'inline-flex';
             }
+            renderAvatarContent(headerAvatarWrap, actor.name, actor.avatar);
+            if (authorInp && !authorInp.value) authorInp.value = actor.name;
         }
+
         if (composerRoleBadge) {
             composerRoleBadge.textContent = `${actor.name} · ${badgeInfo.text}`;
             composerRoleBadge.className = `role-pill ${badgeInfo.cls}`;
         }
     }
 
-    function handleReaderButton() {
+    function openLoginModal() {
         mobileMenu?.classList.remove('active');
-        if (getReaderUser()) {
-            sessionStorage.removeItem(READER_STORAGE_KEY);
-            syncReaderUi();
-            return;
-        }
         isRegisterMode = false;
-        document.getElementById('userModalTitle').textContent = 'Вход читателя';
+        document.getElementById('userModalTitle').textContent = 'Вход в аккаунт';
         document.getElementById('readerSubmitBtn').textContent = 'Войти';
-        toggleUserModeBtn.textContent = 'Нет аккаунта? Регистрация';
+        toggleUserModeBtn.textContent = 'Нет аккаунта? Регистрация читателя';
         readerErrMsg.textContent = '';
         userModalOverlay?.classList.add('active');
     }
 
-    userAuthBtn?.addEventListener('click', handleReaderButton);
-    userAuthBtnMobile?.addEventListener('click', handleReaderButton);
+    userAuthBtn?.addEventListener('click', openLoginModal);
+    userAuthBtnMobile?.addEventListener('click', openLoginModal);
     document.getElementById('closeUserModalBtn')?.addEventListener('click', () => userModalOverlay?.classList.remove('active'));
     userModalOverlay?.addEventListener('click', (e) => { if (e.target === userModalOverlay) userModalOverlay.classList.remove('active'); });
 
     toggleUserModeBtn?.addEventListener('click', () => {
         isRegisterMode = !isRegisterMode;
-        document.getElementById('userModalTitle').textContent = isRegisterMode ? 'Регистрация читателя' : 'Вход читателя';
+        document.getElementById('userModalTitle').textContent = isRegisterMode ? 'Регистрация читателя' : 'Вход в аккаунт';
         document.getElementById('readerSubmitBtn').textContent = isRegisterMode ? 'Зарегистрироваться' : 'Войти';
-        toggleUserModeBtn.textContent = isRegisterMode ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация';
+        toggleUserModeBtn.textContent = isRegisterMode ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Регистрация читателя';
         readerErrMsg.textContent = '';
     });
 
@@ -217,13 +246,19 @@ document.addEventListener('DOMContentLoaded', () => {
         const submitBtn = document.getElementById('readerSubmitBtn');
         setLoading(submitBtn, true, 'Подождите...');
         try {
-            const data = await apiRequest(isRegisterMode ? USER_REGISTER_URL : USER_LOGIN_URL, {
+            const data = await apiRequest(isRegisterMode ? USER_REGISTER_URL : UNIFIED_LOGIN_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username, password })
             });
-            sessionStorage.setItem(READER_STORAGE_KEY, data.username);
-            syncReaderUi();
+            clearAllSessions();
+            if (data.role === 'admin' || data.role === 'superadmin') {
+                setAdminSession(`session-${Date.now()}`, data.username, data.role, data.avatar || '');
+            } else {
+                sessionStorage.setItem(READER_STORAGE_KEY, data.username);
+                if (data.avatar) sessionStorage.setItem(AVATAR_STORAGE_KEY, data.avatar);
+            }
+            syncUserUi();
             userModalOverlay.classList.remove('active');
             showToast(isRegisterMode ? 'Регистрация прошла успешно' : `Добро пожаловать, ${data.username}!`, 'success');
         } catch (err) {
@@ -234,11 +269,228 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    syncReaderUi();
+    /* ====== ЛИЧНЫЙ ПРОФИЛЬ (Читатель + Администратор) ====== */
+    const profileModalOverlay = document.getElementById('profileModalOverlay');
+    const mySubmissionsList = document.getElementById('mySubmissionsList');
 
+    async function loadMySubmissions() {
+        const actor = getCurrentActorInfo();
+        if (!mySubmissionsList || actor.role === 'guest') return;
+        mySubmissionsList.innerHTML = '<div class="inline-loader"><span class="spinner spinner-sm"></span><span>Загружаем ваши новости...</span></div>';
+        try {
+            const list = await apiRequest(`${API_URL}?author=${encodeURIComponent(actor.name)}`);
+            if (!list.length) {
+                mySubmissionsList.innerHTML = '<div class="admin-muted">Вы ещё не предлагали новости. Нажмите «Предложить новость» в шапке сайта!</div>';
+                return;
+            }
+            mySubmissionsList.innerHTML = list.map((item) => {
+                let statusBadge = '<span class="status-pill status-pending">На модерации</span>';
+                let itemClass = 'admin-queue-item';
+                if (item.status === 'approved') {
+                    statusBadge = '<span class="status-pill status-approved">Опубликовано</span>';
+                    itemClass = 'admin-queue-item approved-item';
+                } else if (item.status === 'rejected') {
+                    statusBadge = '<span class="status-pill status-rejected">Отклонено</span>';
+                }
+                return `
+                    <div class="${itemClass}">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <strong>${escapeHtml(item.title)}</strong>
+                            ${statusBadge}
+                        </div>
+                        <div class="queue-desc">${escapeHtml(item.description)}</div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            mySubmissionsList.innerHTML = `<div class="error-msg">Ошибка загрузки: ${escapeHtml(err.message)}</div>`;
+        }
+    }
+
+    async function openProfileModal() {
+        mobileMenu?.classList.remove('active');
+        const actor = getCurrentActorInfo();
+        if (actor.role === 'guest') {
+            openLoginModal();
+            return;
+        }
+
+        const badgeInfo = formatRoleLabel(actor.role);
+        document.getElementById('profileDisplayName').textContent = actor.name;
+        const roleEl = document.getElementById('profileDisplayRole');
+        roleEl.textContent = badgeInfo.text;
+        roleEl.className = `role-pill ${badgeInfo.cls}`;
+        document.getElementById('profileNewUsername').value = actor.name;
+        renderAvatarContent(document.getElementById('profileBigAvatar'), actor.name, actor.avatar);
+
+        const adminBanner = document.getElementById('profileAdminBanner');
+        if (actor.isAdmin) {
+            adminBanner.style.display = 'flex';
+            try {
+                const prof = await apiRequest(`${BASE_API}/api/admin/profile`, { headers: authHeaders() });
+                document.getElementById('profileAdminStats').textContent =
+                    `Добавлено: ${prof.added_count} · Изменено: ${prof.edited_count} · Удалено: ${prof.deleted_count}`;
+                if (prof.avatar) {
+                    sessionStorage.setItem(AVATAR_STORAGE_KEY, prof.avatar);
+                    renderAvatarContent(document.getElementById('profileBigAvatar'), actor.name, prof.avatar);
+                    syncUserUi();
+                }
+            } catch (_) { }
+        } else {
+            adminBanner.style.display = 'none';
+            try {
+                const prof = await apiRequest(`${BASE_API}/api/user/profile`, { headers: readerHeaders() });
+                if (prof.avatar) {
+                    sessionStorage.setItem(AVATAR_STORAGE_KEY, prof.avatar);
+                    renderAvatarContent(document.getElementById('profileBigAvatar'), actor.name, prof.avatar);
+                    syncUserUi();
+                }
+            } catch (_) { }
+        }
+
+        profileModalOverlay?.classList.add('active');
+        loadMySubmissions();
+    }
+
+    headerProfileBtn?.addEventListener('click', openProfileModal);
+    mobileProfileBtn?.addEventListener('click', openProfileModal);
+    document.getElementById('closeProfileModalBtn')?.addEventListener('click', () => profileModalOverlay?.classList.remove('active'));
+    profileModalOverlay?.addEventListener('click', (e) => { if (e.target === profileModalOverlay) profileModalOverlay.classList.remove('active'); });
+    document.getElementById('refreshMyNewsBtn')?.addEventListener('click', loadMySubmissions);
+
+    document.getElementById('profileLogoutBtn')?.addEventListener('click', () => {
+        clearAllSessions();
+        syncUserUi();
+        profileModalOverlay?.classList.remove('active');
+        showToast('Вы вышли из аккаунта', 'info');
+    });
+
+    // Переключение вкладок в профиле
+    document.querySelectorAll('[data-profile-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('[data-profile-tab]').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            const tab = btn.dataset.profileTab;
+            document.getElementById('profileTabSubmissions').style.display = tab === 'submissions' ? 'block' : 'none';
+            document.getElementById('profileTabSettings').style.display = tab === 'settings' ? 'block' : 'none';
+        });
+    });
+
+    // Смена аватарки
+    document.getElementById('profileAvatarForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const actor = getCurrentActorInfo();
+        const fileInput = document.getElementById('profileAvatarFile');
+        const urlInput = document.getElementById('profileAvatarUrl');
+        let avatarValue = urlInput?.value.trim() || '';
+
+        if (fileInput?.files && fileInput.files[0]) {
+            const file = fileInput.files[0];
+            avatarValue = await new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.readAsDataURL(file);
+            });
+        }
+
+        if (!avatarValue) {
+            showToast('Выберите файл или вставьте ссылку на изображение', 'error');
+            return;
+        }
+
+        const btn = e.target.querySelector('button[type="submit"]');
+        setLoading(btn, true, 'Сохранение...');
+        try {
+            const endpoint = actor.isAdmin ? `${BASE_API}/api/admin/avatar` : `${BASE_API}/api/user/avatar`;
+            const headers = actor.isAdmin ? authHeaders({ 'Content-Type': 'application/json' }) : readerHeaders({ 'Content-Type': 'application/json' });
+            const res = await apiRequest(endpoint, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({ avatar: avatarValue })
+            });
+            sessionStorage.setItem(AVATAR_STORAGE_KEY, res.avatar || avatarValue);
+            renderAvatarContent(document.getElementById('profileBigAvatar'), actor.name, res.avatar || avatarValue);
+            syncUserUi();
+            showToast('Аватарка успешно обновлена', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(btn, false);
+        }
+    });
+
+    // Смена ника
+    document.getElementById('profileNameForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const actor = getCurrentActorInfo();
+        const newName = document.getElementById('profileNewUsername')?.value.trim() || '';
+        if (newName.length < 2) {
+            showToast('Имя должно быть не короче 2 символов', 'error');
+            return;
+        }
+        const btn = e.target.querySelector('button[type="submit"]');
+        setLoading(btn, true, 'Сохранение...');
+        try {
+            const endpoint = actor.isAdmin ? `${BASE_API}/api/admin/username` : `${BASE_API}/api/user/username`;
+            const headers = actor.isAdmin ? authHeaders({ 'Content-Type': 'application/json' }) : readerHeaders({ 'Content-Type': 'application/json' });
+            const res = await apiRequest(endpoint, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({ new_username: newName })
+            });
+            if (actor.isAdmin) sessionStorage.setItem(USER_STORAGE_KEY, res.username);
+            else sessionStorage.setItem(READER_STORAGE_KEY, res.username);
+            document.getElementById('profileDisplayName').textContent = res.username;
+            syncUserUi();
+            showToast('Имя пользователя изменено', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(btn, false);
+        }
+    });
+
+    // Смена пароля
+    document.getElementById('profilePassForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const actor = getCurrentActorInfo();
+        const currentPassword = document.getElementById('profileOldPass')?.value || '';
+        const newPassword = document.getElementById('profileNewPass')?.value || '';
+        if (newPassword.length < 8) {
+            showToast('Новый пароль должен быть от 8 символов', 'error');
+            return;
+        }
+        const btn = e.target.querySelector('button[type="submit"]');
+        setLoading(btn, true, 'Обновление...');
+        try {
+            const endpoint = actor.isAdmin ? `${BASE_API}/api/admin/change-password` : `${BASE_API}/api/user/change-password`;
+            const headers = actor.isAdmin ? authHeaders({ 'Content-Type': 'application/json' }) : readerHeaders({ 'Content-Type': 'application/json' });
+            await apiRequest(endpoint, {
+                method: 'PUT',
+                headers,
+                body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+            });
+            e.target.reset();
+            showToast('Пароль успешно изменён', 'success');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            setLoading(btn, false);
+        }
+    });
+
+    syncUserUi();
+
+    /* ====== ПРЕДЛОЖИТЬ НОВОСТЬ ====== */
     const modalOverlay = document.getElementById('modalOverlay');
     const suggestForm = document.getElementById('suggestForm');
-    const openSuggest = () => { modalOverlay?.classList.add('active'); mobileMenu?.classList.remove('active'); };
+    const openSuggest = () => {
+        const actor = getCurrentActorInfo();
+        const authorInp = document.getElementById('authorName');
+        if (authorInp && actor.role !== 'guest') authorInp.value = actor.name;
+        modalOverlay?.classList.add('active');
+        mobileMenu?.classList.remove('active');
+    };
     const closeSuggest = () => {
         modalOverlay?.classList.remove('active');
         suggestForm?.reset();
@@ -255,7 +507,8 @@ document.addEventListener('DOMContentLoaded', () => {
     suggestForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         ['nameError', 'titleError', 'textError'].forEach((id) => { const el = document.getElementById(id); if (el) el.textContent = ''; });
-        const name = document.getElementById('authorName')?.value.trim() || '';
+        const actor = getCurrentActorInfo();
+        const name = actor.role !== 'guest' ? actor.name : (document.getElementById('authorName')?.value.trim() || '');
         const title = document.getElementById('newsTitle')?.value.trim() || '';
         const text = document.getElementById('newsText')?.value.trim() || '';
         let ok = true;
@@ -270,7 +523,7 @@ document.addEventListener('DOMContentLoaded', () => {
             await apiRequest(API_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, description: text, image: 'news1.jpg', status: 'pending' })
+                body: JSON.stringify({ title, description: text, image: 'news1.jpg', author: name, status: 'pending' })
             });
             document.getElementById('successMsg').style.display = 'block';
             showToast('Новость отправлена на модерацию', 'success');
@@ -283,6 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    /* ====== МОДАЛКА СТАТЬИ И КОММЕНТАРИИ ====== */
     const articleModalOverlay = document.getElementById('articleModalOverlay');
     const articleLikeBtn = document.getElementById('articleLikeBtn');
     const articleLikesCount = document.getElementById('articleLikesCount');
@@ -427,7 +681,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function openArticleModal(newsId, title, imgSrc, fullText, likes = 0) {
         activeNewsId = newsId;
         commentErrMsg.textContent = '';
-        syncReaderUi();
+        syncUserUi();
         document.getElementById('articleModalTitle').textContent = title;
         document.getElementById('articleModalImg').src = imgSrc;
         document.getElementById('articleModalText').textContent = fullText;
