@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session, declarative_base, sessionmaker
 load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./dota_news.db")
-# На случай, если Render или платформа отдаст ссылку с префиксом postgres:// вместо postgresql://
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
 elif DATABASE_URL.startswith("postgresql://"):
@@ -24,7 +23,6 @@ DEFAULT_ADMIN_USER = os.getenv("ADMIN_USERNAME", "admin")
 DEFAULT_ADMIN_PASS = os.getenv("ADMIN_PASSWORD", "dota2admin")
 MIN_PASSWORD_LEN = 8
 
-# Для SQLite нужен check_same_thread, для PostgreSQL — pool_pre_ping
 if DATABASE_URL.startswith("sqlite"):
     engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 else:
@@ -65,6 +63,7 @@ class UserDB(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     username = Column(String, unique=True, nullable=False, index=True)
     password_hash = Column(String, nullable=False)
+    avatar = Column(Text, nullable=True, default=None)
     is_blocked = Column(Boolean, nullable=False, default=False)
 
 
@@ -74,6 +73,7 @@ class NewsDB(Base):
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
     image = Column(String, nullable=True, default="news1.jpg")
+    author = Column(String, nullable=True, default="Редакция")
     status = Column(String, nullable=False, default="pending")
     likes = Column(Integer, nullable=False, default=0)
 
@@ -91,7 +91,7 @@ class CommentDB(Base):
 class LikeDB(Base):
     __tablename__ = "likes"
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
-    target_type = Column(String, nullable=False, index=True)  # "news" или "comment"
+    target_type = Column(String, nullable=False, index=True)
     target_id = Column(Integer, nullable=False, index=True)
     actor_key = Column(String, nullable=False, index=True)
 
@@ -116,11 +116,19 @@ def run_migrations():
                 if name not in cols:
                     conn.execute(text(f"ALTER TABLE admins ADD COLUMN {name} {ddl}"))
 
+    if "users" in tables:
+        cols = {c["name"] for c in inspector.get_columns("users")}
+        if "avatar" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN avatar TEXT"))
+
     if "news" in tables:
         cols = {c["name"] for c in inspector.get_columns("news")}
-        if "likes" not in cols:
-            with engine.begin() as conn:
+        with engine.begin() as conn:
+            if "likes" not in cols:
                 conn.execute(text("ALTER TABLE news ADD COLUMN likes INTEGER NOT NULL DEFAULT 0"))
+            if "author" not in cols:
+                conn.execute(text("ALTER TABLE news ADD COLUMN author VARCHAR DEFAULT 'Редакция'"))
 
     if "comments" in tables:
         cols = {c["name"] for c in inspector.get_columns("comments")}
@@ -158,9 +166,9 @@ def seed_database():
         db.commit()
     if db.query(NewsDB).count() == 0:
         db.add_all([
-            NewsDB(title="Патч 7.36: разбор изменений", description="Valve выпустила масштабное обновление баланса...", image="news1.jpg", status="approved", likes=0),
-            NewsDB(title="Team Spirit выиграли крупный турнир", description="СНГ-коллектив снова показал доминирующую игру...", image="news2.jpg", status="approved", likes=0),
-            NewsDB(title="Новый герой в Dota 2", description="Разработчики анонсировали выход нового персонажа...", image="news3.jpg", status="approved", likes=0),
+            NewsDB(title="Патч 7.36: разбор изменений", description="Valve выпустила масштабное обновление баланса...", image="news1.jpg", author="Редакция", status="approved", likes=0),
+            NewsDB(title="Team Spirit выиграли крупный турнир", description="СНГ-коллектив снова показал доминирующую игру...", image="news2.jpg", author="Редакция", status="approved", likes=0),
+            NewsDB(title="Новый герой в Dota 2", description="Разработчики анонсировали выход нового персонажа...", image="news3.jpg", author="Редакция", status="approved", likes=0),
         ])
         db.commit()
     db.close()
@@ -191,6 +199,7 @@ class NewsSchema(BaseModel):
     title: str
     description: str
     image: Optional[str] = "news1.jpg"
+    author: Optional[str] = "Гость"
     status: Optional[str] = "pending"
 
 
@@ -213,12 +222,23 @@ def serialize_admin(a: AdminDB) -> dict:
     }
 
 
+def serialize_user(u: UserDB) -> dict:
+    return {
+        "id": u.id,
+        "username": u.username,
+        "role": "user",
+        "avatar": u.avatar,
+        "is_blocked": u.is_blocked,
+    }
+
+
 def serialize_news(item: NewsDB, comments_count: int = 0) -> dict:
     return {
         "id": item.id,
         "title": item.title,
         "description": item.description,
         "image": item.image,
+        "author": item.author or "Редакция",
         "status": item.status,
         "likes": item.likes or 0,
         "comments_count": comments_count,
@@ -244,6 +264,17 @@ def require_superadmin(admin: AdminDB = Depends(require_admin)) -> AdminDB:
     return admin
 
 
+def require_user(x_reader_user: Optional[str] = Header(default=None), db: Session = Depends(get_db)) -> UserDB:
+    if not x_reader_user:
+        raise HTTPException(status_code=401, detail="Требуется авторизация")
+    user = db.query(UserDB).filter(UserDB.username == x_reader_user.strip()).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    if user.is_blocked:
+        raise HTTPException(status_code=403, detail="Ваш аккаунт заблокирован")
+    return user
+
+
 def bump_stat(x_admin_user: Optional[str], field: str, db: Session):
     admin = get_admin(x_admin_user, db)
     if admin:
@@ -251,7 +282,24 @@ def bump_stat(x_admin_user: Optional[str], field: str, db: Session):
         db.commit()
 
 
-# --- ОБЫЧНЫЕ ПОЛЬЗОВАТЕЛИ ---
+# --- ЕДИНЫЙ ВХОД (ЧИТАТЕЛЬ ИЛИ АДМИН) ---
+@app.post("/api/auth/login")
+def unified_login(data: AuthSchema, db: Session = Depends(get_db)):
+    clean_name = data.username.strip()
+    admin = db.query(AdminDB).filter(AdminDB.username == clean_name).first()
+    if admin and verify_password(data.password, admin.password_hash):
+        return {"message": "Успешный вход", **serialize_admin(admin)}
+
+    user = db.query(UserDB).filter(UserDB.username == clean_name).first()
+    if user and verify_password(data.password, user.password_hash):
+        if user.is_blocked:
+            raise HTTPException(status_code=403, detail="Ваш аккаунт заблокирован администратором")
+        return {"message": "Успешный вход", **serialize_user(user)}
+
+    raise HTTPException(status_code=401, detail="Неверное имя пользователя или пароль")
+
+
+# --- ОБЫЧНЫЕ ПОЛЬЗОВАТЕЛИ И ПРОФИЛЬ ---
 @app.post("/api/user/register", status_code=201)
 def register_user(data: AuthSchema, db: Session = Depends(get_db)):
     username = data.username.strip()
@@ -263,7 +311,7 @@ def register_user(data: AuthSchema, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
-    return {"id": user.id, "username": user.username, "role": "user", "is_blocked": user.is_blocked}
+    return serialize_user(user)
 
 
 @app.post("/api/user/login")
@@ -273,7 +321,51 @@ def login_user(data: AuthSchema, db: Session = Depends(get_db)):
         raise HTTPException(status_code=401, detail="Неверное имя или пароль")
     if user.is_blocked:
         raise HTTPException(status_code=403, detail="Ваш аккаунт заблокирован администратором")
-    return {"id": user.id, "username": user.username, "role": "user", "is_blocked": user.is_blocked}
+    return serialize_user(user)
+
+
+@app.get("/api/user/profile")
+def get_user_profile(user: UserDB = Depends(require_user)):
+    return serialize_user(user)
+
+
+@app.put("/api/user/username")
+def change_reader_username(data: UsernameChangeSchema, user: UserDB = Depends(require_user), db: Session = Depends(get_db)):
+    name = data.new_username.strip()
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Имя должно быть не короче 2 символов")
+    if name != user.username:
+        if db.query(UserDB).filter(UserDB.username == name, UserDB.id != user.id).first() or db.query(AdminDB).filter(AdminDB.username == name).first():
+            raise HTTPException(status_code=400, detail="Это имя уже занято")
+        old_name = user.username
+        user.username = name
+        db.query(NewsDB).filter(NewsDB.author == old_name).update({"author": name})
+        db.query(CommentDB).filter(CommentDB.author == old_name).update({"author": name})
+    db.commit()
+    db.refresh(user)
+    return {"message": "Имя успешно изменено", **serialize_user(user)}
+
+
+@app.put("/api/user/avatar")
+def change_reader_avatar(data: AvatarSchema, user: UserDB = Depends(require_user), db: Session = Depends(get_db)):
+    val = (data.avatar or "").strip() or None
+    if val and len(val) > 3_500_000:
+        raise HTTPException(status_code=400, detail="Файл слишком большой")
+    user.avatar = val
+    db.commit()
+    db.refresh(user)
+    return {"message": "Аватарка обновлена", **serialize_user(user)}
+
+
+@app.put("/api/user/change-password")
+def change_reader_password(data: PasswordChangeSchema, user: UserDB = Depends(require_user), db: Session = Depends(get_db)):
+    if not verify_password(data.current_password, user.password_hash):
+        raise HTTPException(status_code=400, detail="Текущий пароль указан неверно")
+    if len(data.new_password) < MIN_PASSWORD_LEN:
+        raise HTTPException(status_code=400, detail=f"Пароль должен быть не короче {MIN_PASSWORD_LEN} символов")
+    user.password_hash = hash_password(data.new_password)
+    db.commit()
+    return {"message": "Пароль успешно изменён"}
 
 
 # --- АДМИНЫ ---
@@ -297,7 +389,9 @@ def change_username(data: UsernameChangeSchema, admin: AdminDB = Depends(require
         raise HTTPException(status_code=400, detail="Имя должно быть не короче 2 символов")
     if name != admin.username and db.query(AdminDB).filter(AdminDB.username == name, AdminDB.id != admin.id).first():
         raise HTTPException(status_code=400, detail="Это имя уже занято")
+    old_name = admin.username
     admin.username = name
+    db.query(NewsDB).filter(NewsDB.author == old_name).update({"author": name})
     db.commit()
     db.refresh(admin)
     return {"message": "Имя успешно изменено", **serialize_admin(admin)}
@@ -358,10 +452,12 @@ def delete_admin(admin_id: int, superadmin: AdminDB = Depends(require_superadmin
 
 # --- НОВОСТИ ---
 @app.get("/api/news")
-def get_news(status: Optional[str] = Query(default=None), db: Session = Depends(get_db)):
+def get_news(status: Optional[str] = Query(default=None), author: Optional[str] = Query(default=None), db: Session = Depends(get_db)):
     q = db.query(NewsDB)
     if status:
         q = q.filter(NewsDB.status == status)
+    if author:
+        q = q.filter(NewsDB.author == author.strip())
     items = q.order_by(NewsDB.id.desc()).all()
     all_comments = db.query(CommentDB).all()
     counts = {}
@@ -381,11 +477,13 @@ def get_news_item(news_id: int, db: Session = Depends(get_db)):
 
 @app.post("/api/news", status_code=201)
 def create_news(news: NewsSchema, x_admin_user: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    clean_author = (news.author or "").strip() or (x_admin_user.strip() if x_admin_user else "Гость")
     item = NewsDB(
         title=news.title,
         description=news.description,
         image=news.image or "news1.jpg",
-        status=news.status if news.status in ("pending", "approved") else "pending",
+        author=clean_author,
+        status=news.status if news.status in ("pending", "approved", "rejected") else "pending",
         likes=0,
     )
     db.add(item)
@@ -404,7 +502,7 @@ def update_news(news_id: int, news: NewsSchema, x_admin_user: Optional[str] = He
     item.description = news.description
     if news.image is not None:
         item.image = news.image
-    if news.status in ("pending", "approved"):
+    if news.status in ("pending", "approved", "rejected"):
         item.status = news.status
     db.commit()
     db.refresh(item)
@@ -429,7 +527,7 @@ def like_news(news_id: int, actor_key: str = Query(default="guest"), db: Session
         item.likes = max(0, (item.likes or 0) - 1)
         liked = False
     else:
-        db.add(LikeDB(target_type="news", target_id=news_id, actor_key=key))
+        db.add(LikeDB(target_type="news", target_id == news_id, actor_key=key))
         item.likes = (item.likes or 0) + 1
         liked = True
     db.commit()
@@ -450,7 +548,7 @@ def delete_news(news_id: int, x_admin_user: Optional[str] = Header(default=None)
     return {"message": "Удалено", "id": news_id}
 
 
-# --- КОММЕНТАРИИ, ЛАЙКИ И МОДЕРАЦИЯ АДМИНОМ ---
+# --- КОММЕНТАРИИ ---
 @app.get("/api/comments")
 def get_comments(news_id: Optional[int] = Query(default=None), db: Session = Depends(get_db)):
     blocked_names = {u.username for u in db.query(UserDB).filter(UserDB.is_blocked.is_(True)).all()}
