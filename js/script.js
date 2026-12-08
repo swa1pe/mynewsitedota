@@ -112,10 +112,16 @@ function setLoading(btn, isLoading, text = 'Загрузка...') {
     }
 }
 
+function hasImage(img) {
+    const v = String(img ?? '').trim();
+    return Boolean(v && v !== 'none' && v !== 'null');
+}
+
 function resolveImgSrc(img) {
-    if (!img) return 'images/news1.jpg';
-    if (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('data:') || img.startsWith('images/')) return img;
-    return `images/${img}`;
+    const v = String(img ?? '').trim();
+    if (!v || v === 'none' || v === 'null') return '';
+    if (v.startsWith('http://') || v.startsWith('https://') || v.startsWith('data:') || v.startsWith('images/')) return v;
+    return `images/${v}`;
 }
 
 function escapeHtml(v) {
@@ -619,7 +625,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const submitBtn = suggestForm.querySelector('.submit-btn');
         setLoading(submitBtn, true, 'Отправка...');
         try {
-            let finalImage = suggestImageUrl?.value.trim() || 'news1.jpg';
+            let finalImage = suggestImageUrl?.value.trim() || '';
             if (suggestImageFile?.files && suggestImageFile.files[0]) {
                 finalImage = await compressImageFile(suggestImageFile.files[0]);
             }
@@ -635,7 +641,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 })
             });
             document.getElementById('successMsg').style.display = 'block';
-            showToast('Новость с фото отправлена на модерацию', 'success');
+            showToast('Новость отправлена на модерацию', 'success');
             setTimeout(closeSuggest, 1400);
         } catch (err) {
             document.getElementById('textError').textContent = err.message;
@@ -792,7 +798,16 @@ document.addEventListener('DOMContentLoaded', () => {
         commentErrMsg.textContent = '';
         syncUserUi();
         document.getElementById('articleModalTitle').textContent = title;
-        document.getElementById('articleModalImg').src = imgSrc;
+        const modalImg = document.getElementById('articleModalImg');
+        if (modalImg) {
+            if (imgSrc) {
+                modalImg.src = imgSrc;
+                modalImg.style.display = 'block';
+            } else {
+                modalImg.removeAttribute('src');
+                modalImg.style.display = 'none';
+            }
+        }
         document.getElementById('articleModalText').textContent = fullText;
         if (articleLikesCount) articleLikesCount.textContent = String(likes);
         articleModalOverlay?.classList.add('active');
@@ -808,10 +823,11 @@ document.addEventListener('DOMContentLoaded', () => {
             card.onclick = () => {
                 const newsId = Number(card.dataset.id || idx + 1);
                 const likes = Number(card.dataset.likes || 0);
+                const imgEl = card.querySelector('img');
                 openArticleModal(
                     newsId,
                     card.querySelector('.card-title')?.textContent || '',
-                    card.querySelector('img')?.src || 'images/news1.jpg',
+                    imgEl ? imgEl.src : '',
                     card.getAttribute('data-text') || 'Подробный текст статьи отсутствует.',
                     likes
                 );
@@ -840,8 +856,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.dataset.id = String(item.id);
                 card.dataset.likes = String(item.likes ?? 0);
                 card.setAttribute('data-text', item.description || 'Текст статьи не указан.');
+                const imgHtml = hasImage(item.image)
+                    ? `<div class="card-img-wrap"><img src="${resolveImgSrc(item.image)}" alt="${escapeHtml(item.title)}"></div>`
+                    : '';
                 card.innerHTML = `
-                    <div class="card-img-wrap"><img src="${resolveImgSrc(item.image)}" alt="${escapeHtml(item.title)}"></div>
+                    ${imgHtml}
                     <div class="card-title">${escapeHtml(item.title)}</div>
                 `;
                 newsGrid.appendChild(card);
