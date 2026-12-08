@@ -95,13 +95,6 @@
             letter-spacing: -0.01em;
         }
 
-        .dock-brand img {
-            width: 30px;
-            height: 30px;
-            border-radius: 8px;
-            object-fit: cover;
-        }
-
         .dock-pills {
             display: flex;
             align-items: center;
@@ -326,6 +319,18 @@
             border-radius: 99px;
         }
 
+        .author-pill {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #93c5fd;
+            background: rgba(59, 130, 246, 0.14);
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            padding: 2px 8px;
+            border-radius: 99px;
+            margin-left: 6px;
+        }
+
         .stack {
             display: flex;
             flex-direction: column;
@@ -454,8 +459,8 @@
         }
 
         .feed-thumb {
-            width: 64px;
-            height: 48px;
+            width: 72px;
+            height: 54px;
             border-radius: 9px;
             object-fit: cover;
             background: var(--bg);
@@ -466,16 +471,17 @@
             font-size: 14px;
             font-weight: 700;
             color: var(--text);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 300px;
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 4px;
         }
 
         .feed-meta {
             font-size: 12px;
             color: var(--muted);
-            margin-top: 3px;
+            margin-top: 4px;
+            line-height: 1.4;
         }
 
         .feed-btns {
@@ -708,7 +714,6 @@
 
         @media (max-width: 960px) {
             .welcome-bento, .bento-studio, .cabinet-bento { grid-template-columns: 1fr; }
-            .feed-title { max-width: 210px; }
         }
 
         @media (max-width: 640px) {
@@ -725,7 +730,12 @@
     <div class="dock-wrap">
         <header class="dock">
             <a href="index.html" class="dock-brand">
-                <img src="images/logo.png" alt="Logo">
+                <svg viewBox="0 0 64 64" width="30" height="30" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <rect x="2" y="2" width="60" height="60" rx="12" fill="#e63946"/>
+                    <path d="M13 15 L21 12 L52 44 L49 52 L41 51 L12 22 Z" fill="#0d1117"/>
+                    <path d="M13 38 L25 50 L15 51 L12 48 Z" fill="#0d1117"/>
+                    <path d="M39 13 L51 25 L52 15 L49 12 Z" fill="#0d1117"/>
+                </svg>
                 <span>DOTA 2 STUDIO</span>
             </a>
 
@@ -758,7 +768,7 @@
                     <p>Единое рабочее пространство редакции Dota 2 News: публикация статей, проверка заявок читателей и настройка прав доступа администраторов.</p>
                 </div>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px;">
-                    <span class="tag-pill">FastAPI + SQLite</span>
+                    <span class="tag-pill">FastAPI + PostgreSQL</span>
                     <span class="tag-pill">Роли: Superadmin / Admin</span>
                 </div>
             </div>
@@ -1359,7 +1369,7 @@
                     okEl.style.display = 'block';
                     if (getRole() === 'superadmin') await loadAdmins();
                 } catch (_) {
-                    errEl.textContent = 'Нет связи с сервером API (127.0.0.1:8000)';
+                    errEl.textContent = 'Нет связи с сервером API';
                     errEl.style.display = 'block';
                 }
             });
@@ -1405,7 +1415,10 @@
                                 <div class="feed-left">
                                     <img class="feed-thumb" src="${imgPath(item.image)}" alt="">
                                     <div style="min-width: 0;">
-                                        <div class="feed-title">${esc(item.title)}</div>
+                                        <div class="feed-title">
+                                            <span>${esc(item.title)}</span>
+                                            <span class="author-pill">Автор: ${esc(item.author || 'Редакция')}</span>
+                                        </div>
                                         <div class="feed-meta">ID #${item.id} · ${esc(imgText(item.image))}</div>
                                     </div>
                                 </div>
@@ -1426,7 +1439,10 @@
                                 <div class="feed-left">
                                     <img class="feed-thumb" src="${imgPath(item.image)}" alt="">
                                     <div style="min-width: 0;">
-                                        <div class="feed-title">${esc(item.title)}</div>
+                                        <div class="feed-title">
+                                            <span>${esc(item.title)}</span>
+                                            <span class="author-pill">Отправил: ${esc(item.author || 'Гость')}</span>
+                                        </div>
                                         <div class="feed-meta">${esc(item.description)}</div>
                                     </div>
                                 </div>
@@ -1439,7 +1455,7 @@
                         `).join('')
                         : '<p style="color: var(--muted); font-size: 13px;">Новых заявок на рассмотрении нет.</p>';
                 } catch (_) {
-                    approvedFeed.innerHTML = '<div class="msg-bad">Нет связи с FastAPI (127.0.0.1:8000)</div>';
+                    approvedFeed.innerHTML = '<div class="msg-bad">Нет связи с FastAPI</div>';
                 }
             }
 
@@ -1469,10 +1485,12 @@
                 else if (rawImg && rawImg !== PHOTO_MARK) image = rawImg;
                 else if (editId && newsCache[editId]?.image) image = newsCache[editId].image;
 
+                const author = editId && newsCache[editId]?.author ? newsCache[editId].author : (getUser() || 'admin');
+
                 const res = await fetch(editId ? `${API_URL}/${editId}` : API_URL, {
                     method: editId ? 'PUT' : 'POST',
                     headers: headersWithAuth({ 'Content-Type': 'application/json' }),
-                    body: JSON.stringify({ title, description, image, status: 'approved' })
+                    body: JSON.stringify({ title, description, image, author, status: 'approved' })
                 });
 
                 if (res.ok) {
@@ -1587,7 +1605,13 @@
                 const res = await fetch(`${API_URL}/${id}`, {
                     method: 'PUT',
                     headers: headersWithAuth({ 'Content-Type': 'application/json' }),
-                    body: JSON.stringify({ title: item.title, description: item.description, image: item.image || 'news1.jpg', status: 'approved' })
+                    body: JSON.stringify({
+                        title: item.title,
+                        description: item.description,
+                        image: item.image || 'news1.jpg',
+                        author: item.author || 'Гость',
+                        status: 'approved'
+                    })
                 });
                 if (res.ok) await Promise.all([loadAllNews(), loadProfileData()]);
             };
