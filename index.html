@@ -187,26 +187,12 @@
                 <div id="mySubmissionsList" class="admin-queue-list"></div>
             </div>
 
-            <!-- Вкладка 2: Настройки (Аватарка, Имя, Пароль) -->
+            <!-- Вкладка 2: Настройки (Имя и Пароль) -->
             <div id="profileTabSettings" style="display: none;">
+                <input type="file" id="profileAvatarFile" accept="image/*" hidden>
                 <div class="profile-grid">
                     <div class="admin-card" style="margin-bottom: 0; padding: 18px;">
-                        <h3 style="font-size: 16px; margin-bottom: 12px;">Аватарка и никнейм</h3>
-
-                        <form id="profileAvatarForm" class="suggest-form">
-                            <div class="form-group">
-                                <label for="profileAvatarFile">Загрузить фото с устройства:</label>
-                                <input type="file" id="profileAvatarFile" accept="image/*">
-                            </div>
-                            <div class="form-group">
-                                <label for="profileAvatarUrl">Или ссылка на аватарку (URL):</label>
-                                <input type="text" id="profileAvatarUrl" placeholder="https://...">
-                            </div>
-                            <button type="submit" class="submit-btn">Сохранить аватарку</button>
-                        </form>
-
-                        <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 16px 0;">
-
+                        <h3 style="font-size: 16px; margin-bottom: 12px;">Смена никнейма</h3>
                         <form id="profileNameForm" class="suggest-form">
                             <div class="form-group">
                                 <label for="profileNewUsername">Новое имя пользователя:</label>
@@ -232,8 +218,6 @@
                     </div>
                 </div>
             </div>
-        </div>
-    </div>
 
     <!-- Чтение статьи + лайк + комментарии -->
     <div class="modal-overlay" id="articleModalOverlay">
