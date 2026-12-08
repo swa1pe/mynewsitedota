@@ -1401,3 +1401,41 @@ body.admin-body {
 .profile-big-avatar:hover::after {
     opacity: 1;
 }
+
+/* Единое гарантированное отображение всех модальных окон */
+.modal-overlay,
+#modalOverlay,
+#articleModalOverlay,
+#profileModalOverlay,
+#userModalOverlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9999 !important;
+    display: none !important;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 10, 15, 0.82);
+    padding: 16px;
+    overflow-y: auto;
+}
+
+.modal-overlay.active,
+#modalOverlay.active,
+#articleModalOverlay.active,
+#profileModalOverlay.active,
+#userModalOverlay.active {
+    display: flex !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+}
+
+/* Чтобы кнопка профиля в шапке всегда была поверх и кликабельна */
+#headerProfileBtn,
+#userAuthBtn,
+#openModalBtn {
+    position: relative;
+    z-index: 100;
+    cursor: pointer !important;
+    pointer-events: auto !important;
+}
