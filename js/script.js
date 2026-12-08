@@ -192,6 +192,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('closeBtn')?.addEventListener('click', () => mobileMenu?.classList.remove('active'));
     burgerBtn?.addEventListener('click', () => mobileMenu?.classList.add('active'));
 
+    // Выносим все модалки в корень body, чтобы никакой родитель не мог их скрыть
+    ['modalOverlay', 'userModalOverlay', 'profileModalOverlay', 'articleModalOverlay'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && el.parentElement !== document.body) {
+            document.body.appendChild(el);
+        }
+    });
+
     function closeAllModals() {
         ['modalOverlay', 'articleModalOverlay', 'profileModalOverlay', 'userModalOverlay'].forEach((id) => {
             document.getElementById(id)?.classList.remove('active');
@@ -247,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function openLoginModal() {
+        closeAllModals();
         mobileMenu?.classList.remove('active');
         isRegisterMode = false;
         document.getElementById('userModalTitle').textContent = 'Вход в аккаунт';
@@ -328,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    /* ====== ЛИЧНЫЙ ПРОФИЛЬ (МГНОВЕННОЕ ОТКРЫТИЕ + ФОНОВАЯ ЗАГРУЗКА) ====== */
+    /* ====== ЛИЧНЫЙ ПРОФИЛЬ ====== */
     const profileModalOverlay = document.getElementById('profileModalOverlay');
     const mySubmissionsList = document.getElementById('mySubmissionsList');
     const profileBigAvatar = document.getElementById('profileBigAvatar');
@@ -416,6 +425,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function openProfileModal() {
+        closeAllModals();
         mobileMenu?.classList.remove('active');
         const actor = getCurrentActorInfo();
         if (actor.role === 'guest') {
@@ -423,7 +433,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // 1. Мгновенно заполняем и открываем окно без ожидания сети
         const badgeInfo = formatRoleLabel(actor.role);
         document.getElementById('profileDisplayName').textContent = actor.name;
         const roleEl = document.getElementById('profileDisplayRole');
@@ -436,7 +445,6 @@ document.addEventListener('DOMContentLoaded', () => {
         adminBanner.style.display = actor.isAdmin ? 'flex' : 'none';
         profileModalOverlay?.classList.add('active');
 
-        // 2. В фоне подтягиваем свежие данные профиля и список заявок
         loadMySubmissions();
         if (actor.isAdmin) {
             apiRequest(`${BASE_API}/api/admin/profile`, { headers: authHeaders() })
@@ -484,29 +492,6 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('profileTabSubmissions').style.display = tab === 'submissions' ? 'block' : 'none';
             document.getElementById('profileTabSettings').style.display = tab === 'settings' ? 'block' : 'none';
         });
-    });
-
-    document.getElementById('profileAvatarForm')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const urlInput = document.getElementById('profileAvatarUrl');
-        let avatarValue = urlInput?.value.trim() || '';
-
-        if (profileAvatarFile?.files && profileAvatarFile.files[0]) {
-            avatarValue = await compressImageFile(profileAvatarFile.files[0], 400, 0.8);
-        }
-
-        if (!avatarValue) {
-            showToast('Нажмите на аватарку или вставьте ссылку на изображение', 'error');
-            return;
-        }
-
-        const btn = e.target.querySelector('button[type="submit"]');
-        setLoading(btn, true, 'Сохранение...');
-        try {
-            await saveAvatarValue(avatarValue);
-        } finally {
-            setLoading(btn, false);
-        }
     });
 
     document.getElementById('profileNameForm')?.addEventListener('submit', async (e) => {
@@ -599,6 +584,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const openSuggest = () => {
+        closeAllModals();
         const actor = getCurrentActorInfo();
         const authorInp = document.getElementById('authorName');
         if (authorInp && actor.role !== 'guest') authorInp.value = actor.name;
@@ -665,7 +651,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     /* ====== МОДАЛКА СТАТЬИ И КОММЕНТАРИИ ====== */
-    const articleModalOverlay = document.getElementById('articleModalOverlay');
     const articleLikeBtn = document.getElementById('articleLikeBtn');
     const articleLikesCount = document.getElementById('articleLikesCount');
     const commentsList = document.getElementById('commentsList');
@@ -780,7 +765,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     commentForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        commentErrMsg.textContent = '';
+        if (commentErrMsg) commentErrMsg.textContent = '';
         const inp = document.getElementById('commentInput');
         const txt = inp?.value.trim() || '';
         const actor = getCurrentActorInfo();
@@ -801,9 +786,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             inp.value = '';
             showToast('Комментарий добавлен', 'success');
+            commentsLoadingId = null;
             await loadComments(activeNewsId);
         } catch (err) {
-            commentErrMsg.textContent = err.message;
+            if (commentErrMsg) commentErrMsg.textContent = err.message;
             if (!err.status) showToast(err.message, 'error');
         } finally {
             setLoading(submitBtn, false);
@@ -811,11 +797,19 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function openArticleModal(newsId, title, imgSrc, fullText, likes = 0) {
+        closeAllModals();
         activeNewsId = newsId;
-        commentErrMsg.textContent = '';
+        if (commentErrMsg) commentErrMsg.textContent = '';
         syncUserUi();
-        document.getElementById('articleModalTitle').textContent = title;
+
+        const titleEl = document.getElementById('articleModalTitle');
+        const textEl = document.getElementById('articleModalText');
         const modalImg = document.getElementById('articleModalImg');
+
+        if (titleEl) titleEl.textContent = title;
+        if (textEl) textEl.textContent = fullText;
+        if (articleLikesCount) articleLikesCount.textContent = String(likes);
+
         if (modalImg) {
             if (imgSrc) {
                 modalImg.src = imgSrc;
@@ -825,44 +819,50 @@ document.addEventListener('DOMContentLoaded', () => {
                 modalImg.style.display = 'none';
             }
         }
-        document.getElementById('articleModalText').textContent = fullText;
-        if (articleLikesCount) articleLikesCount.textContent = String(likes);
-        articleModalOverlay?.classList.add('active');
+
+        const overlay = document.getElementById('articleModalOverlay');
+        if (overlay) {
+            if (overlay.parentElement !== document.body) {
+                document.body.appendChild(overlay);
+            }
+            overlay.classList.add('active');
+        }
+
+        commentsLoadingId = null;
         loadComments(newsId);
     }
 
     document.getElementById('closeArticleModal')?.addEventListener('click', () => {
         activeNewsId = null;
-        articleModalOverlay?.classList.remove('active');
+        document.getElementById('articleModalOverlay')?.classList.remove('active');
     });
-    articleModalOverlay?.addEventListener('click', (e) => {
-        if (e.target === articleModalOverlay) {
+
+    document.getElementById('articleModalOverlay')?.addEventListener('click', (e) => {
+        if (e.target.id === 'articleModalOverlay') {
             activeNewsId = null;
-            articleModalOverlay.classList.remove('active');
+            e.target.classList.remove('active');
         }
     });
 
-    function initCardClicks() {
-        document.querySelectorAll('.news-card').forEach((card, idx) => {
-            card.style.cursor = 'pointer';
-            card.onclick = () => {
-                const newsId = Number(card.dataset.id || idx + 1);
-                const likes = Number(card.dataset.likes || 0);
-                const imgEl = card.querySelector('img');
-                openArticleModal(
-                    newsId,
-                    card.querySelector('.card-title')?.textContent || '',
-                    imgEl ? imgEl.src : '',
-                    card.getAttribute('data-text') || 'Подробный текст статьи отсутствует.',
-                    likes
-                );
-            };
-        });
-    }
-
     const newsGrid = document.querySelector('.news-grid');
+
+    newsGrid?.addEventListener('click', (e) => {
+        const card = e.target.closest('.news-card');
+        if (!card) return;
+        const newsId = Number(card.dataset.id || 1);
+        const likes = Number(card.dataset.likes || 0);
+        const imgEl = card.querySelector('img');
+        openArticleModal(
+            newsId,
+            card.querySelector('.card-title')?.textContent || '',
+            imgEl ? imgEl.src : '',
+            card.getAttribute('data-text') || 'Подробный текст статьи отсутствует.',
+            likes
+        );
+    });
+
     function renderNewsState(html) {
-        newsGrid.innerHTML = `<div class="news-state">${html}</div>`;
+        if (newsGrid) newsGrid.innerHTML = `<div class="news-state">${html}</div>`;
     }
 
     async function loadNewsFromDatabase() {
@@ -878,6 +878,7 @@ document.addEventListener('DOMContentLoaded', () => {
             items.forEach((item, index) => {
                 const card = document.createElement('div');
                 card.className = index % 2 === 1 ? 'news-card card-red-bg' : 'news-card';
+                card.style.cursor = 'pointer';
                 card.dataset.id = String(item.id);
                 card.dataset.likes = String(item.likes ?? 0);
                 card.setAttribute('data-text', item.description || 'Текст статьи не указан.');
@@ -894,8 +895,6 @@ document.addEventListener('DOMContentLoaded', () => {
             renderNewsState(`<p>Не удалось загрузить новости.</p><p class="news-state-sub">${escapeHtml(err.message)}</p><button type="button" class="nav-btn suggest-cta-btn" id="retryNewsBtn">Повторить</button>`);
             document.getElementById('retryNewsBtn')?.addEventListener('click', loadNewsFromDatabase);
             showToast(err.message, 'error');
-        } finally {
-            initCardClicks();
         }
     }
 
