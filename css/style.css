@@ -1253,3 +1253,123 @@ body.admin-body {
         width: auto;
     }
 }
+
+/* === ЛОГОТИП DOTA 2 И ЛИЧНЫЙ ПРОФИЛЬ В ШАПКЕ === */
+.dota-logo-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.dota-logo-link:hover {
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 10px rgba(230, 57, 70, 0.55));
+}
+
+.profile-header-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 12px 0 6px;
+    border-radius: 999px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border-bright);
+    color: var(--studio-text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.18s ease;
+}
+
+.profile-header-chip:hover {
+    border-color: var(--studio-red);
+    box-shadow: 0 0 14px var(--studio-red-glow);
+}
+
+.header-avatar-wrap {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--studio-red), var(--studio-gold));
+    color: #08090c;
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.profile-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.profile-modal-user {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.profile-big-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, var(--studio-red), var(--studio-gold));
+    color: #08090c;
+    font-size: 22px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.profile-admin-banner {
+    margin-top: 14px;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: linear-gradient(120deg, rgba(230, 57, 70, 0.18), rgba(234, 179, 8, 0.1));
+    border: 1px solid rgba(230, 57, 70, 0.4);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.status-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.status-pending {
+    color: #facc15;
+    background: rgba(234, 179, 8, 0.14);
+    border: 1px solid rgba(234, 179, 8, 0.35);
+}
+
+.status-approved {
+    color: #4ade80;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.status-rejected {
+    color: #fda4af;
+    background: rgba(230, 57, 70, 0.16);
+    border: 1px solid rgba(230, 57, 70, 0.4);
+}
