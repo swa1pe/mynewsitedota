@@ -165,7 +165,7 @@ function renderAvatarContent(container, username, avatarUrl) {
     }
 }
 
-function compressImageFile(file, maxWidth = 1000, quality = 0.82) {
+function compressImageFile(file, maxWidth = 720, quality = 0.72) {
     return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -322,11 +322,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    /* ====== ЛИЧНЫЙ ПРОФИЛЬ (Читатель + Администратор) ====== */
+    /* ====== ЛИЧНЫЙ ПРОФИЛЬ (МГНОВЕННОЕ ОТКРЫТИЕ + ФОНОВАЯ ЗАГРУЗКА) ====== */
     const profileModalOverlay = document.getElementById('profileModalOverlay');
     const mySubmissionsList = document.getElementById('mySubmissionsList');
     const profileBigAvatar = document.getElementById('profileBigAvatar');
     const profileAvatarFile = document.getElementById('profileAvatarFile');
+    let submissionsLoading = false;
 
     async function saveAvatarValue(avatarValue) {
         const actor = getCurrentActorInfo();
@@ -364,14 +365,15 @@ document.addEventListener('DOMContentLoaded', () => {
         profileAvatarFile.addEventListener('change', async () => {
             const file = profileAvatarFile.files && profileAvatarFile.files[0];
             if (!file) return;
-            const dataUrl = await compressImageFile(file, 500, 0.85);
+            const dataUrl = await compressImageFile(file, 400, 0.8);
             await saveAvatarValue(dataUrl);
         });
     }
 
     async function loadMySubmissions() {
         const actor = getCurrentActorInfo();
-        if (!mySubmissionsList || actor.role === 'guest') return;
+        if (!mySubmissionsList || actor.role === 'guest' || submissionsLoading) return;
+        submissionsLoading = true;
         mySubmissionsList.innerHTML = '<div class="inline-loader"><span class="spinner spinner-sm"></span><span>Загружаем ваши новости...</span></div>';
         try {
             const rawList = await apiRequest(`${API_URL}?author=${encodeURIComponent(actor.name)}`);
@@ -402,10 +404,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }).join('');
         } catch (err) {
             mySubmissionsList.innerHTML = `<div class="error-msg">Ошибка загрузки: ${escapeHtml(err.message)}</div>`;
+        } finally {
+            submissionsLoading = false;
         }
     }
 
-    async function openProfileModal() {
+    function openProfileModal() {
         mobileMenu?.classList.remove('active');
         const actor = getCurrentActorInfo();
         if (actor.role === 'guest') {
@@ -413,6 +417,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        // 1. Мгновенно заполняем и открываем окно без ожидания сети
         const badgeInfo = formatRoleLabel(actor.role);
         document.getElementById('profileDisplayName').textContent = actor.name;
         const roleEl = document.getElementById('profileDisplayRole');
@@ -422,32 +427,34 @@ document.addEventListener('DOMContentLoaded', () => {
         renderAvatarContent(profileBigAvatar, actor.name, actor.avatar);
 
         const adminBanner = document.getElementById('profileAdminBanner');
-        if (actor.isAdmin) {
-            adminBanner.style.display = 'flex';
-            try {
-                const prof = await apiRequest(`${BASE_API}/api/admin/profile`, { headers: authHeaders() });
-                document.getElementById('profileAdminStats').textContent =
-                    `Добавлено: ${prof.added_count} · Изменено: ${prof.edited_count} · Удалено: ${prof.deleted_count}`;
-                if (prof.avatar) {
-                    sessionStorage.setItem(AVATAR_STORAGE_KEY, prof.avatar);
-                    renderAvatarContent(profileBigAvatar, actor.name, prof.avatar);
-                    syncUserUi();
-                }
-            } catch (_) { }
-        } else {
-            adminBanner.style.display = 'none';
-            try {
-                const prof = await apiRequest(`${BASE_API}/api/user/profile`, { headers: readerHeaders() });
-                if (prof.avatar) {
-                    sessionStorage.setItem(AVATAR_STORAGE_KEY, prof.avatar);
-                    renderAvatarContent(profileBigAvatar, actor.name, prof.avatar);
-                    syncUserUi();
-                }
-            } catch (_) { }
-        }
-
+        adminBanner.style.display = actor.isAdmin ? 'flex' : 'none';
         profileModalOverlay?.classList.add('active');
+
+        // 2. В фоне подтягиваем свежие данные профиля и список заявок
         loadMySubmissions();
+        if (actor.isAdmin) {
+            apiRequest(`${BASE_API}/api/admin/profile`, { headers: authHeaders() })
+                .then((prof) => {
+                    document.getElementById('profileAdminStats').textContent =
+                        `Добавлено: ${prof.added_count} · Изменено: ${prof.edited_count} · Удалено: ${prof.deleted_count}`;
+                    if (prof.avatar && prof.avatar !== getStoredAvatar()) {
+                        sessionStorage.setItem(AVATAR_STORAGE_KEY, prof.avatar);
+                        renderAvatarContent(profileBigAvatar, actor.name, prof.avatar);
+                        syncUserUi();
+                    }
+                })
+                .catch(() => {});
+        } else {
+            apiRequest(`${BASE_API}/api/user/profile`, { headers: readerHeaders() })
+                .then((prof) => {
+                    if (prof.avatar && prof.avatar !== getStoredAvatar()) {
+                        sessionStorage.setItem(AVATAR_STORAGE_KEY, prof.avatar);
+                        renderAvatarContent(profileBigAvatar, actor.name, prof.avatar);
+                        syncUserUi();
+                    }
+                })
+                .catch(() => {});
+        }
     }
 
     headerProfileBtn?.addEventListener('click', openProfileModal);
@@ -479,7 +486,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let avatarValue = urlInput?.value.trim() || '';
 
         if (profileAvatarFile?.files && profileAvatarFile.files[0]) {
-            avatarValue = await compressImageFile(profileAvatarFile.files[0], 500, 0.85);
+            avatarValue = await compressImageFile(profileAvatarFile.files[0], 400, 0.8);
         }
 
         if (!avatarValue) {
@@ -660,6 +667,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const commentErrMsg = document.getElementById('commentErrMsg');
     let activeNewsId = null;
     let articleLikeBusy = false;
+    let commentsLoadingId = null;
     const commentLikeBusy = new Set();
 
     articleLikeBtn?.addEventListener('click', async () => {
@@ -680,10 +688,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function loadComments(newsId) {
-        if (!commentsList || !newsId) return;
+        if (!commentsList || !newsId || commentsLoadingId === newsId) return;
+        commentsLoadingId = newsId;
         commentsList.innerHTML = '<div class="inline-loader"><span class="spinner spinner-sm"></span><span>Загрузка комментариев...</span></div>';
         try {
             const list = await apiRequest(`${COMMENTS_URL}?news_id=${encodeURIComponent(newsId)}`);
+            if (activeNewsId !== newsId) return;
             const isAdmin = Boolean(getAdminToken());
             commentsList.innerHTML = list.length
                 ? list.map((c) => {
@@ -713,7 +723,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 : '<div style="font-size: 13px; opacity: 0.65;">Комментариев пока нет.</div>';
         } catch (err) {
             commentsList.innerHTML = '<div style="font-size: 13px; opacity: 0.65;">Не удалось загрузить комментарии.</div>';
-            showToast(`Комментарии: ${err.message}`, 'error');
+        } finally {
+            commentsLoadingId = null;
         }
     }
 
@@ -814,8 +825,16 @@ document.addEventListener('DOMContentLoaded', () => {
         loadComments(newsId);
     }
 
-    document.getElementById('closeArticleModal')?.addEventListener('click', () => articleModalOverlay?.classList.remove('active'));
-    articleModalOverlay?.addEventListener('click', (e) => { if (e.target === articleModalOverlay) articleModalOverlay.classList.remove('active'); });
+    document.getElementById('closeArticleModal')?.addEventListener('click', () => {
+        activeNewsId = null;
+        articleModalOverlay?.classList.remove('active');
+    });
+    articleModalOverlay?.addEventListener('click', (e) => {
+        if (e.target === articleModalOverlay) {
+            activeNewsId = null;
+            articleModalOverlay.classList.remove('active');
+        }
+    });
 
     function initCardClicks() {
         document.querySelectorAll('.news-card').forEach((card, idx) => {
@@ -857,7 +876,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.dataset.likes = String(item.likes ?? 0);
                 card.setAttribute('data-text', item.description || 'Текст статьи не указан.');
                 const imgHtml = hasImage(item.image)
-                    ? `<div class="card-img-wrap"><img src="${resolveImgSrc(item.image)}" alt="${escapeHtml(item.title)}"></div>`
+                    ? `<div class="card-img-wrap"><img loading="lazy" src="${resolveImgSrc(item.image)}" alt="${escapeHtml(item.title)}"></div>`
                     : '';
                 card.innerHTML = `
                     ${imgHtml}
