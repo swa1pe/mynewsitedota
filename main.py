@@ -72,7 +72,7 @@ class NewsDB(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=False)
-    image = Column(String, nullable=True, default="news1.jpg")
+    image = Column(Text, nullable=True, default="news1.jpg")
     author = Column(String, nullable=True, default="Редакция")
     status = Column(String, nullable=False, default="pending")
     likes = Column(Integer, nullable=False, default=0)
@@ -129,6 +129,8 @@ def run_migrations():
                 conn.execute(text("ALTER TABLE news ADD COLUMN likes INTEGER NOT NULL DEFAULT 0"))
             if "author" not in cols:
                 conn.execute(text("ALTER TABLE news ADD COLUMN author VARCHAR DEFAULT 'Редакция'"))
+            if not DATABASE_URL.startswith("sqlite"):
+                conn.execute(text("ALTER TABLE news ALTER COLUMN image TYPE TEXT"))
 
     if "comments" in tables:
         cols = {c["name"] for c in inspector.get_columns("comments")}
@@ -137,6 +139,13 @@ def run_migrations():
                 conn.execute(text("ALTER TABLE comments ADD COLUMN author_role VARCHAR NOT NULL DEFAULT 'user'"))
             if "likes" not in cols:
                 conn.execute(text("ALTER TABLE comments ADD COLUMN likes INTEGER NOT NULL DEFAULT 0"))
+
+    # Очистка устаревших лайков и комментариев, ссылающихся на удалённые новости
+    if "news" in tables and "comments" in tables and "likes" in tables:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM comments WHERE news_id NOT IN (SELECT id FROM news)"))
+            conn.execute(text("DELETE FROM likes WHERE target_type = 'news' AND target_id NOT IN (SELECT id FROM news)"))
+            conn.execute(text("DELETE FROM likes WHERE target_type = 'comment' AND target_id NOT IN (SELECT id FROM comments)"))
 
 
 run_migrations()
@@ -163,13 +172,6 @@ def seed_database():
     db = SessionLocal()
     if db.query(AdminDB).count() == 0:
         db.add(AdminDB(username=DEFAULT_ADMIN_USER, password_hash=hash_password(DEFAULT_ADMIN_PASS), role="superadmin"))
-        db.commit()
-    if db.query(NewsDB).count() == 0:
-        db.add_all([
-            NewsDB(title="Патч 7.36: разбор изменений", description="Valve выпустила масштабное обновление баланса...", image="news1.jpg", author="Редакция", status="approved", likes=0),
-            NewsDB(title="Team Spirit выиграли крупный турнир", description="СНГ-коллектив снова показал доминирующую игру...", image="news2.jpg", author="Редакция", status="approved", likes=0),
-            NewsDB(title="Новый герой в Dota 2", description="Разработчики анонсировали выход нового персонажа...", image="news3.jpg", author="Редакция", status="approved", likes=0),
-        ])
         db.commit()
     db.close()
 
@@ -282,7 +284,7 @@ def bump_stat(x_admin_user: Optional[str], field: str, db: Session):
         db.commit()
 
 
-# --- ЕДИНЫЙ ВХОД (ЧИТАТЕЛЬ ИЛИ АДМИН) ---
+# --- ЕДИНЫЙ ВХОД ---
 @app.post("/api/auth/login")
 def unified_login(data: AuthSchema, db: Session = Depends(get_db)):
     clean_name = data.username.strip()
@@ -299,7 +301,7 @@ def unified_login(data: AuthSchema, db: Session = Depends(get_db)):
     raise HTTPException(status_code=401, detail="Неверное имя пользователя или пароль")
 
 
-# --- ОБЫЧНЫЕ ПОЛЬЗОВАТЕЛИ И ПРОФИЛЬ ---
+# --- ПОЛЬЗОВАТЕЛИ И ПРОФИЛЬ ---
 @app.post("/api/user/register", status_code=201)
 def register_user(data: AuthSchema, db: Session = Depends(get_db)):
     username = data.username.strip()
@@ -349,7 +351,7 @@ def change_reader_username(data: UsernameChangeSchema, user: UserDB = Depends(re
 @app.put("/api/user/avatar")
 def change_reader_avatar(data: AvatarSchema, user: UserDB = Depends(require_user), db: Session = Depends(get_db)):
     val = (data.avatar or "").strip() or None
-    if val and len(val) > 3_500_000:
+    if val and len(val) > 4_000_000:
         raise HTTPException(status_code=400, detail="Файл слишком большой")
     user.avatar = val
     db.commit()
@@ -400,7 +402,7 @@ def change_username(data: UsernameChangeSchema, admin: AdminDB = Depends(require
 @app.put("/api/admin/avatar")
 def change_avatar(data: AvatarSchema, admin: AdminDB = Depends(require_admin), db: Session = Depends(get_db)):
     val = (data.avatar or "").strip() or None
-    if val and len(val) > 3_500_000:
+    if val and len(val) > 4_000_000:
         raise HTTPException(status_code=400, detail="Файл слишком большой")
     admin.avatar = val
     db.commit()
@@ -478,10 +480,13 @@ def get_news_item(news_id: int, db: Session = Depends(get_db)):
 @app.post("/api/news", status_code=201)
 def create_news(news: NewsSchema, x_admin_user: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
     clean_author = (news.author or "").strip() or (x_admin_user.strip() if x_admin_user else "Гость")
+    clean_image = (news.image or "").strip() or "news1.jpg"
+    if len(clean_image) > 4_000_000:
+        raise HTTPException(status_code=400, detail="Изображение слишком большое (макс. 3 МБ)")
     item = NewsDB(
         title=news.title,
         description=news.description,
-        image=news.image or "news1.jpg",
+        image=clean_image,
         author=clean_author,
         status=news.status if news.status in ("pending", "approved", "rejected") else "pending",
         likes=0,
@@ -540,6 +545,9 @@ def delete_news(news_id: int, x_admin_user: Optional[str] = Header(default=None)
     item = db.query(NewsDB).filter(NewsDB.id == news_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Новость не найдена")
+    comment_ids = [c.id for c in db.query(CommentDB).filter(CommentDB.news_id == news_id).all()]
+    if comment_ids:
+        db.query(LikeDB).filter(LikeDB.target_type == "comment", LikeDB.target_id.in_(comment_ids)).delete(synchronize_session=False)
     db.query(CommentDB).filter(CommentDB.news_id == news_id).delete()
     db.query(LikeDB).filter(LikeDB.target_type == "news", LikeDB.target_id == news_id).delete()
     db.delete(item)
@@ -576,6 +584,8 @@ def add_comment(data: CommentCreateSchema, db: Session = Depends(get_db)):
     txt = data.text.strip()
     if not author or not txt:
         raise HTTPException(status_code=400, detail="Заполните имя и текст комментария")
+    if not db.query(NewsDB).filter(NewsDB.id == data.news_id).first():
+        raise HTTPException(status_code=404, detail="Новость не найдена")
     user = db.query(UserDB).filter(UserDB.username == author).first()
     if user and user.is_blocked:
         raise HTTPException(status_code=403, detail="Пользователь заблокирован")
