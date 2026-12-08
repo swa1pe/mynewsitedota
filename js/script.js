@@ -192,6 +192,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('closeBtn')?.addEventListener('click', () => mobileMenu?.classList.remove('active'));
     burgerBtn?.addEventListener('click', () => mobileMenu?.classList.add('active'));
 
+    function closeAllModals() {
+        ['modalOverlay', 'articleModalOverlay', 'profileModalOverlay', 'userModalOverlay'].forEach((id) => {
+            document.getElementById(id)?.classList.remove('active');
+        });
+    }
+
     const userAuthBtn = document.getElementById('userAuthBtn');
     const userAuthBtnMobile = document.getElementById('userAuthBtnMobile');
     const headerProfileBtn = document.getElementById('headerProfileBtn');
