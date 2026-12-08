@@ -527,7 +527,7 @@ def like_news(news_id: int, actor_key: str = Query(default="guest"), db: Session
         item.likes = max(0, (item.likes or 0) - 1)
         liked = False
     else:
-        db.add(LikeDB(target_type="news", target_id == news_id, actor_key=key))
+        db.add(LikeDB(target_type="news", target_id=news_id, actor_key=key))
         item.likes = (item.likes or 0) + 1
         liked = True
     db.commit()
